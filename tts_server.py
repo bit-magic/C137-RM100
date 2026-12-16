@@ -10,13 +10,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
 import numpy as np
-import requests
 import sherpa_onnx
 
 try:
     import edge_tts
 except ImportError:
     edge_tts = None
+
+import herdr_bridge
+from agent import VoiceAgent
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -40,52 +42,122 @@ def load_env_file(env_path: str):
 
 load_env_file(os.path.join(BASE_DIR, ".env"))
 
-# ================= 1. 基础配置（全部从 .env 读取） =================
+# ================= 1. 基础配置 =================
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8080"))
 DEFAULT_VOICE = os.getenv("DEFAULT_VOICE", "zh-CN-XiaoxiaoNeural")
-TTS_PRIMARY = os.getenv("TTS_PRIMARY", "melo").lower()  # melo（默认本地低延迟）或 edge
+TTS_PRIMARY = os.getenv("TTS_PRIMARY", "melo").lower()
+HERDR_ENABLED = os.getenv("HERDR_ENABLED", "true").lower() == "true"
 
-# 本地 ASR：Paraformer-zh (int8)
-ASR_MODEL_DIR     = os.path.join(BASE_DIR, "models/sherpa-onnx-paraformer-zh-int8-2025-10-07")
-PARAFORMER_MODEL  = os.path.join(ASR_MODEL_DIR, "model.int8.onnx")
+ASR_MODEL_DIR = os.path.join(BASE_DIR, "models/sherpa-onnx-paraformer-zh-int8-2025-10-07")
+PARAFORMER_MODEL = os.path.join(ASR_MODEL_DIR, "model.int8.onnx")
 PARAFORMER_TOKENS = os.path.join(ASR_MODEL_DIR, "tokens.txt")
-ASR_CPU_THREADS   = int(os.getenv("ASR_CPU_THREADS", "4"))
+ASR_CPU_THREADS = int(os.getenv("ASR_CPU_THREADS", "4"))
 
-# 本地 TTS：MeloTTS 中英混读
-TTS_MODEL_DIR    = os.path.join(BASE_DIR, "models/vits-melo-tts-zh_en")
-TTS_CPU_THREADS  = int(os.getenv("TTS_CPU_THREADS", "4"))
-TTS_LOCAL_SPEED  = float(os.getenv("TTS_LOCAL_SPEED", "1.05"))
+TTS_MODEL_DIR = os.path.join(BASE_DIR, "models/vits-melo-tts-zh_en")
+TTS_CPU_THREADS = int(os.getenv("TTS_CPU_THREADS", "4"))
+TTS_LOCAL_SPEED = float(os.getenv("TTS_LOCAL_SPEED", "1.05"))
 EDGE_TTS_TIMEOUT = float(os.getenv("EDGE_TTS_TIMEOUT", "4.0"))
 
 HOTWORD_REPLACE = {
     "小爱": "小艾",
     "一二三二": "ESP32",
+    "赫德": "herdr",
+    "喝的": "herdr",
+    "喝了": "herdr",
+    "黑的": "herdr",
+    "赫德尔": "herdr",
 }
 
-LLM_BASE_URL    = os.getenv("LLM_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
-LLM_API_KEY     = os.getenv("LLM_API_KEY", "")
-LLM_MODEL       = os.getenv("LLM_MODEL", "Qwen/Qwen2.5-7B-Instruct")
-LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.7"))
-LLM_MAX_TOKENS  = int(os.getenv("LLM_MAX_TOKENS", "100"))
-MAX_HISTORY     = int(os.getenv("MAX_HISTORY", "12"))
-SYSTEM_PROMPT   = os.getenv(
+SYSTEM_PROMPT = os.getenv(
     "SYSTEM_PROMPT",
-    "你是一个可爱的桌面小机器人助手。回复要口语化、简洁（严格控制在40字以内），"
-    "不要使用 Markdown 符号或表情符号。"
-    "请在每次回复的最开头用方括号标注情绪，只能是 [normal]、[happy] 或 [thinking] 之一。",
+    "你是一个桌面小机器人助手，负责帮用户查看和控制 Herdr 中的 Coding Agent。"
+    "规则1：用户问当前状态或进度时，直接根据【当前 Herdr 实时状态】作答，不要说“正在查看”，严禁调用 herdr_send_keys 或 herdr_prompt_agent。"
+    "规则2：需要读取详细输出、派发任务或发送按键时，直接发起 tool_calls，target 必须优先传 pane_id（如 w2:p1），不要传 agy 等类型名。"
+    "规则3：最终回复必须口语化、严格控制在40字以内，不要输出任何 XML/Markdown/代码，并在最开头加上 [normal]、[happy] 或 [thinking] 之一。",
 )
 
-chat_history = []
+# ================= 2. 组装通用 VoiceAgent =================
+voice_agent = VoiceAgent(
+    base_url=os.getenv("LLM_BASE_URL", "https://api.siliconflow.cn/v1"),
+    api_key=os.getenv("LLM_API_KEY", ""),
+    model=os.getenv("LLM_MODEL", "Qwen/Qwen2.5-7B-Instruct"),
+    system_prompt=SYSTEM_PROMPT,
+    temperature=float(os.getenv("LLM_TEMPERATURE", "0.7")),
+    max_tokens=int(os.getenv("LLM_MAX_TOKENS", "150")),
+    max_history=int(os.getenv("MAX_HISTORY", "12")),
+)
+
+
+def _herdr_context_provider() -> str:
+    agents = herdr_bridge.get_snapshot_agents()
+    if not agents:
+        return "【当前 Herdr 实时状态】\n当前没有运行中的 Agent。"
+    lines = [
+        f"- 项目:{a['workspace']} | Agent:{a['agent']} | pane_id:{a['pane_id']} | 状态:{a['status']}"
+        for a in agents
+    ]
+    return "【当前 Herdr 实时状态】\n" + "\n".join(lines)
+
+
+if HERDR_ENABLED:
+    voice_agent.register_tools(herdr_bridge.HERDR_TOOLS, herdr_bridge.execute_tool)
+    voice_agent.add_context_provider(_herdr_context_provider)
+
 asr_recognizer = None
 local_tts_engine = None
-http_session = requests.Session()
-
-STRONG_PUNCT = set("。！？!?;\n；")
-WEAK_PUNCT   = set("，,：:")
+sse_clients: list[queue.Queue] = []
+sse_lock = threading.Lock()
 
 
-# ================= 2. 初始化本地 ASR 与本地 TTS =================
+# ================= 3. SSE 广播与 Herdr 状态监控 =================
+def broadcast_sse(event_data: dict):
+    msg = json.dumps(event_data, ensure_ascii=False)
+    with sse_lock:
+        for q in list(sse_clients):
+            try:
+                q.put_nowait(msg)
+            except queue.Full:
+                pass
+
+
+def herdr_monitor_loop():
+    last_states: dict[str, str] = {}
+    initialized = False
+
+    while True:
+        try:
+            agents = herdr_bridge.get_snapshot_agents()
+            current_ids = set()
+            for a in agents:
+                pid = a["pane_id"]
+                status = a["status"]
+                current_ids.add(pid)
+
+                if initialized:
+                    prev = last_states.get(pid)
+                    if status == "blocked" and prev != "blocked":
+                        text = f"{a['workspace']} 的 {a['agent']} 卡住了，等你确认。"
+                        print(f"[Herdr Alert] {text} ({pid})")
+                        broadcast_sse({"type": "herdr_alert", "emotion": "thinking", "text": text, "pane_id": pid})
+                    elif prev == "working" and status in ("done", "idle"):
+                        text = f"{a['workspace']} 的 {a['agent']} 已经跑完了。"
+                        print(f"[Herdr Alert] {text} ({pid})")
+                        broadcast_sse({"type": "herdr_alert", "emotion": "happy", "text": text, "pane_id": pid})
+
+                last_states[pid] = status
+
+            for gone in list(last_states.keys()):
+                if gone not in current_ids:
+                    del last_states[gone]
+            initialized = True
+        except Exception as e:
+            print(f"[Herdr Monitor] Error: {e}")
+
+        time.sleep(2.5)
+
+
+# ================= 4. 初始化本地 ASR 与本地 TTS =================
 def init_models():
     global asr_recognizer, local_tts_engine
 
@@ -136,10 +208,10 @@ def init_models():
             max_num_sentences=1,
         )
         local_tts_engine = sherpa_onnx.OfflineTts(tts_config)
-        print(f"[TTS] 本地引擎加载完成 (原生采样率: {local_tts_engine.sample_rate}Hz, 主引擎: {TTS_PRIMARY})")
+        print(f"[TTS] 本地引擎加载完成 (原生采样率: {local_tts_engine.sample_rate}Hz, 主引擎: {TTS_PRIMARY}, Herdr: {HERDR_ENABLED})")
 
 
-# ================= 3. 本地 ASR =================
+# ================= 5. 本地 ASR 与双引擎 TTS =================
 def apply_hotwords(text: str) -> str:
     for wrong, right in HOTWORD_REPLACE.items():
         if wrong in text:
@@ -165,148 +237,22 @@ def transcribe_wav(wav_bytes: bytes) -> str:
     return apply_hotwords(stream.result.text.strip())
 
 
-# ================= 4. LLM 流式生成 + 按标点切句 =================
-def llm_stream_worker(user_text: str, emotion_box: dict, emotion_ready: threading.Event, sentence_q: queue.Queue):
-    global chat_history
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + chat_history + [
-        {"role": "user", "content": user_text}
-    ]
-    url = f"{LLM_BASE_URL}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {LLM_API_KEY}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": LLM_MODEL,
-        "messages": messages,
-        "temperature": LLM_TEMPERATURE,
-        "max_tokens": LLM_MAX_TOKENS,
-        "stream": True,
-    }
-
-    full_clean_reply = []
-    prefix_buf = ""
-    emotion_parsed = False
-    seg_buf = ""
-    sent_any_sentence = False
-
-    try:
-        with http_session.post(url, headers=headers, json=payload, stream=True, timeout=25) as resp:
-            resp.raise_for_status()
-            resp.encoding = "utf-8"
-            for raw_line in resp.iter_lines(decode_unicode=True):
-                if not raw_line or not raw_line.startswith("data:"):
-                    continue
-                data_str = raw_line[5:].strip()
-                if data_str == "[DONE]":
-                    break
-
-                try:
-                    chunk_json = json.loads(data_str)
-                except json.JSONDecodeError as je:
-                    print(f"[Chat] SSE 行截断，提前结束流: {je}")
-                    break
-
-                choices = chunk_json.get("choices") or []
-                if not choices:
-                    continue
-                delta = choices[0].get("delta", {}).get("content") or ""
-                if not delta:
-                    continue
-
-                if not emotion_parsed:
-                    prefix_buf += delta
-                    if prefix_buf.startswith("["):
-                        if "]" in prefix_buf:
-                            m = re.match(r"^\[(normal|happy|thinking)\]\s*(.*)$", prefix_buf, re.IGNORECASE | re.DOTALL)
-                            if m:
-                                emotion_box["emotion"] = m.group(1).lower()
-                                rest = m.group(2)
-                            else:
-                                rest = prefix_buf
-                            emotion_parsed = True
-                            emotion_ready.set()
-                            delta = rest
-                        elif len(prefix_buf) > 16:
-                            emotion_parsed = True
-                            emotion_ready.set()
-                            delta = prefix_buf
-                        else:
-                            continue
-                    else:
-                        emotion_parsed = True
-                        emotion_ready.set()
-                        delta = prefix_buf
-
-                if not delta:
-                    continue
-
-                full_clean_reply.append(delta)
-
-                for ch in delta:
-                    seg_buf += ch
-                    # 首句满 4 字遇弱标点即切，后续按 6 字切，压低首包延迟
-                    weak_min_len = 4 if not sent_any_sentence else 6
-                    if ch in STRONG_PUNCT or (ch in WEAK_PUNCT and len(seg_buf) >= weak_min_len):
-                        clean_seg = seg_buf.strip()
-                        if clean_seg:
-                            sentence_q.put(clean_seg)
-                            sent_any_sentence = True
-                        seg_buf = ""
-
-        if not emotion_parsed:
-            emotion_ready.set()
-            if prefix_buf.strip():
-                sentence_q.put(prefix_buf.strip())
-                sent_any_sentence = True
-                full_clean_reply.append(prefix_buf.strip())
-        elif seg_buf.strip():
-            sentence_q.put(seg_buf.strip())
-            sent_any_sentence = True
-
-        final_text = "".join(full_clean_reply).strip()
-        if final_text:
-            chat_history.append({"role": "user", "content": user_text})
-            chat_history.append({"role": "assistant", "content": final_text})
-            if len(chat_history) > MAX_HISTORY:
-                chat_history = chat_history[-MAX_HISTORY:]
-            print(f"[Chat] LLM 完成 [{emotion_box['emotion']}]: {final_text}")
-
-    except Exception as e:
-        print(f"[Chat] LLM Stream Error: {e}")
-        if not emotion_parsed:
-            emotion_ready.set()
-    finally:
-        if not sent_any_sentence:
-            sentence_q.put("抱歉，刚才回答被中断了，请换个问题试试。")
-        sentence_q.put(None)
-
-
-# ================= 5. 双引擎 TTS（默认本地 MeloTTS 主用，支持切换 Edge-TTS） =================
 async def _synth_edge_tts(text: str, voice: str) -> bytes:
     if edge_tts is None:
         raise RuntimeError("edge_tts not installed")
-
     mp3_buf = bytearray()
     communicate = edge_tts.Communicate(text=text, voice=voice)
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
             mp3_buf.extend(chunk["data"])
-
     if not mp3_buf:
         raise RuntimeError("Edge-TTS returned empty audio")
 
     proc = subprocess.run(
         [
-            "ffmpeg",
-            "-hide_banner",
-            "-loglevel", "error",
-            "-i", "pipe:0",
-            "-f", "s16le",
-            "-acodec", "pcm_s16le",
-            "-ar", "16000",
-            "-ac", "1",
-            "pipe:1",
+            "ffmpeg", "-hide_banner", "-loglevel", "error",
+            "-i", "pipe:0", "-f", "s16le", "-acodec", "pcm_s16le",
+            "-ar", "16000", "-ac", "1", "pipe:1",
         ],
         input=bytes(mp3_buf),
         capture_output=True,
@@ -319,7 +265,6 @@ async def _synth_edge_tts(text: str, voice: str) -> bytes:
 def synth_local_melo(text: str) -> bytes:
     if local_tts_engine is None or not text:
         return b""
-
     audio = local_tts_engine.generate(text, sid=0, speed=TTS_LOCAL_SPEED)
     samples = np.asarray(audio.samples, dtype=np.float32)
     if samples.size == 0:
@@ -337,14 +282,14 @@ def synth_local_melo(text: str) -> bytes:
 
 
 def synth_pcm_with_fallback(text: str, voice: str = DEFAULT_VOICE) -> tuple[bytes, str]:
+    text = re.sub(r"<tool_call>[\s\S]*?</tool_call>", "", text)
+    text = re.sub(r"<[^>]+>", "", text).strip()
     if not text:
         return b"", "none"
-
     if TTS_PRIMARY == "melo" and local_tts_engine is not None:
         pcm = synth_local_melo(text)
         if pcm:
             return pcm, "melo"
-
     try:
         pcm = asyncio.run(asyncio.wait_for(_synth_edge_tts(text, voice), timeout=EDGE_TTS_TIMEOUT))
         if pcm:
@@ -371,10 +316,42 @@ class RobotServerHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if self.path == "/events":
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+
+            client_q: queue.Queue = queue.Queue(maxsize=20)
+            with sse_lock:
+                sse_clients.append(client_q)
+            try:
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        msg = client_q.get(timeout=15.0)
+                        self.wfile.write(f"data: {msg}\n\n".encode("utf-8"))
+                    except queue.Empty:
+                        self.wfile.write(b": ping\n\n")
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                with sse_lock:
+                    if client_q in sse_clients:
+                        sse_clients.remove(client_q)
+            return
+
         if self.path in ("/", "/index.html", "/test.html"):
-            html_path = os.path.join(BASE_DIR, "test.html")
+            html_path = os.path.join(BASE_DIR, "index.html")
             if not os.path.exists(html_path):
-                self.send_json_error(404, "test.html not found")
+                html_path = os.path.join(BASE_DIR, "test.html")
+            if not os.path.exists(html_path):
+                self.send_json_error(404, "index.html / test.html not found")
                 return
             with open(html_path, "rb") as f:
                 body = f.read()
@@ -385,6 +362,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+
         self.send_json_error(404, "not found")
 
     def send_json_error(self, code: int, msg: str):
@@ -402,6 +380,48 @@ class RobotServerHandler(BaseHTTPRequestHandler):
         self.send_header("X-Emotion", "normal")
         self.send_header("Connection", "close")
         self.end_headers()
+
+    def _stream_agent_audio(self, user_text: str, t0: float):
+        """公共方法：将 Agent 流式输出实时合成为 PCM 并推给客户端"""
+        emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(user_text)
+        emotion_ready.wait(timeout=15.0)
+
+        self.send_response(200)
+        self.send_cors_headers()
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("X-Emotion", emotion_box["emotion"])
+        self.send_header("X-User-Text", quote(user_text))
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+        first_audio_sent = False
+        total_bytes = 0
+        reply_parts = []
+        while True:
+            seg = sentence_q.get()
+            if seg is None:
+                break
+            reply_parts.append(seg)
+            t_seg = time.time()
+            pcm_chunk, engine = synth_pcm_with_fallback(seg, DEFAULT_VOICE)
+            if pcm_chunk:
+                self.wfile.write(pcm_chunk)
+                self.wfile.flush()
+                total_bytes += len(pcm_chunk)
+                if not first_audio_sent:
+                    first_audio_sent = True
+                    print(f"[Chat] 首句出声 TTFA: {time.time() - t0:.2f}s [{engine}] | 首句: 「{seg}」({len(pcm_chunk)}B)")
+                else:
+                    print(f"[Chat] 续句推送 ({time.time() - t_seg:.2f}s) [{engine}]: 「{seg}」({len(pcm_chunk)}B)")
+
+        full_reply = "".join(reply_parts).strip()
+        if full_reply:
+            broadcast_sse({
+                "type": "llm_reply",
+                "emotion": emotion_box["emotion"],
+                "text": full_reply,
+            })
+        print(f"[Chat] 流式结束 | 总耗时: {time.time() - t0:.2f}s | 总音频: {total_bytes} bytes\n")
 
     def do_POST(self):
         content_len = int(self.headers.get("Content-Length", "0"))
@@ -429,6 +449,53 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                 self.send_json_error(500, str(e))
             return
 
+        if self.path == "/chat/text":
+            t0 = time.time()
+            try:
+                data = json.loads(raw_body.decode("utf-8"))
+                user_text = apply_hotwords(str(data.get("text", "")).strip())
+                want_audio = bool(data.get("audio", False))
+                if not user_text:
+                    return self.send_json_error(400, "text is required")
+
+                print(f"[Chat/Text] 输入: {user_text} (audio={want_audio})")
+
+                if want_audio:
+                    self._stream_agent_audio(user_text, t0)
+                    return
+
+                emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(user_text)
+                emotion_ready.wait(timeout=15.0)
+                chunks = []
+                while True:
+                    seg = sentence_q.get()
+                    if seg is None:
+                        break
+                    chunks.append(seg)
+
+                reply_text = "".join(chunks).strip()
+                resp_body = json.dumps(
+                    {
+                        "user_text": user_text,
+                        "emotion": emotion_box["emotion"],
+                        "reply": reply_text,
+                        "elapsed_sec": round(time.time() - t0, 2),
+                    },
+                    ensure_ascii=False,
+                ).encode("utf-8")
+
+                self.send_response(200)
+                self.send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(resp_body)))
+                self.end_headers()
+                self.wfile.write(resp_body)
+            except BrokenPipeError:
+                print("[Chat/Text] 客户端提前断开连接")
+            except Exception as e:
+                self.send_json_error(500, str(e))
+            return
+
         if self.path == "/chat":
             if len(raw_body) < 44:
                 return self.send_json_error(400, "invalid wav audio")
@@ -444,47 +511,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                     self.send_empty_ok()
                     return
 
-                emotion_box = {"emotion": "normal"}
-                emotion_ready = threading.Event()
-                sentence_q = queue.Queue()
-
-                worker = threading.Thread(
-                    target=llm_stream_worker,
-                    args=(user_text, emotion_box, emotion_ready, sentence_q),
-                    daemon=True,
-                )
-                worker.start()
-
-                emotion_ready.wait(timeout=10.0)
-                self.send_response(200)
-                self.send_cors_headers()
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("X-Emotion", emotion_box["emotion"])
-                self.send_header("X-User-Text", quote(user_text))
-                self.send_header("Connection", "close")
-                self.end_headers()
-
-                first_audio_sent = False
-                total_bytes = 0
-                while True:
-                    seg = sentence_q.get()
-                    if seg is None:
-                        break
-
-                    t_seg = time.time()
-                    pcm_chunk, engine = synth_pcm_with_fallback(seg, DEFAULT_VOICE)
-                    if pcm_chunk:
-                        self.wfile.write(pcm_chunk)
-                        self.wfile.flush()
-                        total_bytes += len(pcm_chunk)
-                        if not first_audio_sent:
-                            first_audio_sent = True
-                            print(f"[Chat] 首句出声 TTFA: {time.time() - t0:.2f}s [{engine}] | 首句: 「{seg}」({len(pcm_chunk)}B)")
-                        else:
-                            print(f"[Chat] 续句推送 ({time.time() - t_seg:.2f}s) [{engine}]: 「{seg}」({len(pcm_chunk)}B)")
-
-                print(f"[Chat] 流式结束 | 总耗时: {time.time() - t0:.2f}s | 总音频: {total_bytes} bytes\n")
-
+                self._stream_agent_audio(user_text, t0)
             except BrokenPipeError:
                 print("[Chat] 客户端提前断开连接")
             except Exception as e:
@@ -499,9 +526,13 @@ class RobotServerHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     init_models()
+    if HERDR_ENABLED:
+        threading.Thread(target=herdr_monitor_loop, daemon=True).start()
+        print("[Herdr] 后台状态监控已启动 (2.5s 轮询)")
+
     server = ThreadingHTTPServer((HOST, PORT), RobotServerHandler)
     print(f"Robot streaming server running on http://{HOST}:{PORT}")
-    print(f"Web test console: http://127.0.0.1:{PORT}/")
+    print(f"Web console: http://127.0.0.1:{PORT}/")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
