@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ESP32 语音助手</title>
+  <style>
+    :root {
+      --bg: #090c12;
+      --surface: #131a26;
+      --surface-2: #1a2333;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #e2e8f0;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --coral: #fb7185;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 模式显隐控制 */
+    body.mode-simple {
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    body.mode-simple #debugView {
+      display: none;
+    }
+
+    body.mode-debug #simpleView {
+      display: none;
+    }
+
+    /* 顶栏 */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    [data-state="listening"] .status-dot {
+      background: var(--coral);
+      box-shadow: 0 0 0 4px rgba(251, 113, 133, 0.28);
+    }
+
+    [data-state="thinking"] .status-dot {
+      background: var(--warn);
+      box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.22);
+    }
+
+    [data-state="speaking"] .status-dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .mode-switch button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mode-switch button.active {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* ================= 极简对话视图（复古像素眼） ================= */
+    #simpleView {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      padding: 16px 20px 40px;
+      user-select: none;
+    }
+
+    .pixel-face {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 26px;
+      padding: 36px 46px;
+      background: #000;
+      border: 2px solid #1e293b;
+      border-radius: 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 28px rgba(56, 189, 248, 0.08);
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+
+    .eyes {
+      display: flex;
+      gap: 42px;
+      align-items: center;
+      height: 56px;
+    }
+
+    .eye {
+      width: 38px;
+      height: 48px;
+      background: var(--accent);
+      border-radius: 7px;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.5);
+      transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+      animation: blink 4.2s infinite;
+    }
+
+    .mouth {
+      width: 28px;
+      height: 5px;
+      background: rgba(56, 189, 248, 0.45);
+      border-radius: 2px;
+      transition: all 0.2s;
+    }
+
+    /* 像素眼状态联动 */
+    [data-state="listening"] .pixel-face {
+      border-color: rgba(251, 113, 133, 0.4);
+    }
+
+    [data-state="listening"] .eye {
+      background: var(--coral);
+      box-shadow: 0 0 18px rgba(251, 113, 133, 0.6);
+      height: 52px;
+      animation: none;
+    }
+
+    [data-state="listening"] .mouth {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--coral);
+      animation: pulseScale 0.5s infinite alternate;
+    }
+
+    [data-state="thinking"] .pixel-face {
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+
+    [data-state="thinking"] .eye {
+      background: var(--warn);
+      box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
+      height: 16px;
+      animation: eyeLook 1.2s ease-in-out infinite;
+    }
+
+    [data-state="thinking"] .mouth {
+      width: 18px;
+      background: var(--warn);
+    }
+
+    [data-state="speaking"] .mouth {
+      background: var(--accent);
+      animation: mouthTalk 0.22s steps(2) infinite;
+    }
+
+    [data-state="speaking"][data-emotion="happy"] .pixel-face {
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    [data-state="speaking"][data-emotion="happy"] .eye {
+      background: var(--ok);
+      box-shadow: 0 0 18px rgba(52, 211, 153, 0.55);
+      height: 24px;
+      border-radius: 20px 20px 4px 4px;
+      animation: none;
+    }
+
+    [data-state="speaking"][data-emotion="happy"] .mouth {
+      background: var(--ok);
+    }
+
+    [data-state="speaking"][data-emotion="thinking"] .eye {
+      background: var(--warn);
+      box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
+    }
+
+    [data-state="speaking"][data-emotion="thinking"] .mouth {
+      background: var(--warn);
+    }
+
+    @keyframes blink {
+
+      0%,
+      94%,
+      100% {
+        transform: scaleY(1);
+      }
+
+      97% {
+        transform: scaleY(0.1);
+      }
+    }
+
+    @keyframes eyeLook {
+
+      0%,
+      100% {
+        transform: translateX(-7px);
+      }
+
+      50% {
+        transform: translateX(7px);
+      }
+    }
+
+    @keyframes mouthTalk {
+      0% {
+        height: 5px;
+        width: 24px;
+      }
+
+      50% {
+        height: 15px;
+        width: 34px;
+      }
+
+      100% {
+        height: 8px;
+        width: 20px;
+      }
+    }
+
+    @keyframes pulseScale {
+      from {
+        transform: scale(0.85);
+      }
+
+      to {
+        transform: scale(1.18);
+      }
+    }
+
+    .subtitle-box {
+      text-align: center;
+      min-height: 54px;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .subtitle-text {
+      font-size: 15px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .subtitle-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .simple-actions {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .mic-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.2s, border-color 0.2s;
+    }
+
+    .mic-btn:active {
+      transform: scale(0.92);
+    }
+
+    [data-state="listening"] .mic-btn {
+      background: rgba(251, 113, 133, 0.18);
+      border-color: var(--coral);
+      color: var(--coral);
+      animation: micPulse 1.2s infinite;
+    }
+
+    [data-state="speaking"] .mic-btn {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    @keyframes micPulse {
+
+      0%,
+      100% {
+        box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.4);
+      }
+
+      50% {
+        box-shadow: 0 0 0 10px rgba(251, 113, 133, 0);
+      }
+    }
+
+    /* ================= 调试控制台视图 ================= */
+    #debugView {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 4px 16px 32px;
+    }
+
+    .url-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin-bottom: 14px;
+    }
+
+    .url-bar span {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .url-bar input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 760px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      letter-spacing: 0.3px;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-family: var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .wave-wrap {
+      position: relative;
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 74px;
+      overflow: hidden;
+    }
+
+    #waveCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .wave-label {
+      position: absolute;
+      top: 6px;
+      left: 10px;
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn,
+    .file-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #1d4ed8;
+    }
+
+    .btn-primary.recording {
+      background: #dc2626;
+    }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--border-strong);
+      background: #222d40;
+    }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    textarea,
+    select {
+      background: #06090f;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 9px 10px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    textarea:focus,
+    select:focus {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      width: 100%;
+      resize: vertical;
+      min-height: 76px;
+    }
+
+    select {
+      flex: 1;
+      min-width: 150px;
+    }
+
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 9px;
+      cursor: pointer;
+    }
+
+    .chip:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 560px) {
+      .metrics {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .metric {
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      min-width: 0;
+    }
+
+    .metric .k {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .metric .v {
+      font-size: 14px;
+      font-weight: 600;
+      font-family: var(--mono);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .v.ok {
+      color: var(--ok);
+    }
+
+    .v.accent {
+      color: var(--accent);
+    }
+
+    .v.warn {
+      color: var(--warn);
+    }
+
+    #log {
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      color: #94a3b8;
+    }
+
+    .hint {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    kbd {
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 0 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text);
+    }
+  </style>
+</head>
+
+<body class="mode-simple" data-state="idle" data-emotion="normal">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="status-dot"></div>
+      <h1>ESP32 语音助手</h1>
+    </div>
+    <div class="mode-switch">
+      <button id="btnModeSimple" class="active" onclick="setMode('simple')">极简对话</button>
+      <button id="btnModeDebug" onclick="setMode('debug')">调试台</button>
+    </div>
+  </header>
+
+  <!-- 视图 1：极简对话模式（复古像素眼） -->
+  <main id="simpleView">
+    <div class="pixel-face" onclick="toggleRecord()" title="点击对话 / 打断">
+      <div class="eyes">
+        <div class="eye"></div>
+        <div class="eye"></div>
+      </div>
+      <div class="mouth"></div>
+    </div>
+
+    <div class="subtitle-box">
+      <div class="subtitle-text" id="simpleText">点击麦克风开始说话</div>
+      <div class="subtitle-meta" id="simpleMeta">IDLE · 16kHz PCM</div>
+    </div>
+
+    <div class="simple-actions">
+      <button class="mic-btn" id="simpleMicBtn" onclick="toggleRecord()" aria-label="录音">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+          <line x1="12" y1="19" x2="12" y2="22" />
+        </svg>
+      </button>
+    </div>
+  </main>
+
+  <!-- 视图 2：调试控制台 -->
+  <div id="debugView">
+    <div class="url-bar">
+      <span>API</span>
+      <input type="text" id="baseUrl" spellcheck="false" />
+      <span class="tag">16kHz · s16le</span>
+    </div>
+
+    <div class="grid">
+      <!-- /chat -->
+      <section class="panel" id="chatPanel">
+        <div class="panel-head">
+          <span class="panel-title">1. 流式语音对话 · /chat</span>
+          <span class="tag" id="recStatus">待机</span>
+        </div>
+
+        <div class="wave-wrap">
+          <canvas id="waveCanvas"></canvas>
+          <span class="wave-label" id="waveLabel">IDLE</span>
+        </div>
+
+        <div class="row">
+          <button id="recBtn" class="btn btn-primary" onclick="toggleRecord()">开始录音</button>
+          <label class="file-btn btn-ghost">
+            上传 WAV
+            <input type="file" id="wavFile" accept=".wav,audio/wav" style="display:none" onchange="uploadWav(this)" />
+          </label>
+          <button class="btn btn-ghost" onclick="stopPlayback()">停止播放</button>
+        </div>
+
+        <div class="metrics">
+          <div class="metric" style="grid-column: span 2;">
+            <div class="k">ASR 识别文本</div>
+            <div class="v" id="mAsr">-</div>
+          </div>
+          <div class="metric">
+            <div class="k">情绪标签</div>
+            <div class="v accent" id="mEmotion">-</div>
+          </div>
+          <div class="metric">
+            <div class="k">首包 (TTFA)</div>
+            <div class="v ok" id="mTtfa">-</div>
+          </div>
+        </div>
+
+        <p class="hint">
+          桌面端按住 <kbd>Space</kbd> 说话、松开发送；播报中点击录音可随时打断。
+        </p>
+      </section>
+
+      <!-- /tts -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">2. 单句合成 · /tts</span>
+          <span class="tag" id="ttsInfo">就绪</span>
+        </div>
+
+        <textarea id="ttsText">你好，Linux 服务端流式语音测试成功！</textarea>
+
+        <div class="chips">
+          <span class="chip" onclick="setTtsText('你好，请问有什么可以帮你的？')">问候语</span>
+          <span class="chip" onclick="setTtsText('今天天气不错，适合出去走走。')">日常短句</span>
+          <span class="chip" onclick="setTtsText('ESP32 语音链路延迟测试一二三四五。')">中英数字</span>
+        </div>
+
+        <div class="row">
+          <select id="ttsVoice">
+            <option value="zh-CN-XiaoxiaoNeural">晓晓 (XiaoxiaoNeural)</option>
+            <option value="zh-CN-XiaoyiNeural">晓伊 (XiaoyiNeural)</option>
+            <option value="zh-CN-YunxiNeural">云希 (YunxiNeural)</option>
+          </select>
+          <button id="ttsBtn" class="btn btn-primary" onclick="testTts()">合成播放</button>
+        </div>
+
+        <div class="metrics" style="grid-template-columns: repeat(2, 1fr); margin-top: auto;">
+          <div class="metric">
+            <div class="k">总耗时 / 大小</div>
+            <div class="v" id="mTotal">-</div>
+          </div>
+          <div class="metric">
+            <div class="k">TTS 引擎</div>
+            <div class="v accent" id="mEngine">-</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">运行日志</span>
+        <div class="row">
+          <button class="btn btn-ghost btn-sm" onclick="copyLog()">复制</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearLog()">清空</button>
+        </div>
+      </div>
+      <div id="log"></div>
+    </section>
+  </div>
+
+  <script>
+    const baseUrlInput = document.getElementById("baseUrl");
+    baseUrlInput.value = location.origin.startsWith("http") ? location.origin : "http://127.0.0.1:8080";
+
+    const logEl = document.getElementById("log");
+    const waveLabel = document.getElementById("waveLabel");
+    const canvas = document.getElementById("waveCanvas");
+    const ctx2d = canvas.getContext("2d");
+
+    // ================= 模式切换与持久化 =================
+    function setMode(mode) {
+      document.body.classList.toggle("mode-simple", mode === "simple");
+      document.body.classList.toggle("mode-debug", mode === "debug");
+      document.getElementById("btnModeSimple").classList.toggle("active", mode === "simple");
+      document.getElementById("btnModeDebug").classList.toggle("active", mode === "debug");
+      localStorage.setItem("esp32_ui_mode", mode);
+      if (mode === "debug") setTimeout(resizeCanvas, 20);
+    }
+
+    const urlMode = new URLSearchParams(location.search).get("mode");
+    setMode(urlMode || localStorage.getItem("esp32_ui_mode") || "simple");
+
+    function log(msg) {
+      const ts = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      logEl.textContent += `[${ts}] ${msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function clearLog() { logEl.textContent = ""; }
+    function copyLog() { navigator.clipboard?.writeText(logEl.textContent); log("日志已复制"); }
+    function setTtsText(t) { document.getElementById("ttsText").value = t; }
+
+    function setAppState(state, label, subText, subMeta) {
+      document.body.dataset.state = state;
+      if (label) document.getElementById("recStatus").textContent = label;
+      if (subText !== undefined) document.getElementById("simpleText").textContent = subText;
+      if (subMeta !== undefined) document.getElementById("simpleMeta").textContent = subMeta;
+    }
+
+    // ================= 波形绘制（调试模式） =================
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      canvas.width = rect.width * devicePixelRatio;
+      canvas.height = rect.height * devicePixelRatio;
+      drawIdleWave();
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    function drawWave(samples, color = "#38bdf8") {
+      if (!canvas.width) return;
+      const w = canvas.width, h = canvas.height;
+      ctx2d.clearRect(0, 0, w, h);
+      ctx2d.strokeStyle = color;
+      ctx2d.lineWidth = 1.6 * devicePixelRatio;
+      ctx2d.beginPath();
+      const step = Math.max(1, Math.floor(samples.length / w));
+      const mid = h / 2;
+      for (let x = 0; x < w; x++) {
+        const idx = Math.min(samples.length - 1, x * step);
+        const y = mid - samples[idx] * (h * 0.42);
+        if (x === 0) ctx2d.moveTo(x, y);
+        else ctx2d.lineTo(x, y);
+      }
+      ctx2d.stroke();
+    }
+
+    function drawIdleWave() {
+      if (!canvas.width) return;
+      const w = canvas.width, h = canvas.height;
+      ctx2d.clearRect(0, 0, w, h);
+      ctx2d.strokeStyle = "rgba(148,163,184,0.22)";
+      ctx2d.lineWidth = 1 * devicePixelRatio;
+      ctx2d.beginPath();
+      ctx2d.moveTo(0, h / 2);
+      ctx2d.lineTo(w, h / 2);
+      ctx2d.stroke();
+    }
+
+    // ================= Web Audio 播放器（含 iOS 同步解锁） =================
+    let playCtx = null;
+    let nextPlayTime = 0;
+    let activeSources = [];
+    let currentAbort = null;
+
+    function unlockAudio() {
+      if (!playCtx) {
+        playCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (playCtx.state === "suspended") {
+        playCtx.resume();
+      }
+      // 同步播放 1 帧静音，解除 iOS Safari 自动播放限制
+      try {
+        const silent = playCtx.createBuffer(1, 1, 16000);
+        const src = playCtx.createBufferSource();
+        src.buffer = silent;
+        src.connect(playCtx.destination);
+        src.start(0);
+      } catch { }
+    }
+
+    function stopPlayback() {
+      if (currentAbort) { currentAbort.abort(); currentAbort = null; }
+      activeSources.forEach(s => { try { s.stop(); } catch { } });
+      activeSources = [];
+      if (playCtx) nextPlayTime = playCtx.currentTime;
+      waveLabel.textContent = "IDLE";
+      drawIdleWave();
+      if (!isRecording) {
+        setAppState("idle", "待机", "点击麦克风开始说话", "IDLE · 16kHz PCM");
+      }
+    }
+
+    function resetPlayer() {
+      activeSources.forEach(s => { try { s.stop(); } catch { } });
+      activeSources = [];
+      unlockAudio();
+      nextPlayTime = playCtx.currentTime + 0.04;
+    }
+
+    function enqueuePcm16(uint8Bytes) {
+      const sampleCount = Math.floor(uint8Bytes.byteLength / 2);
+      if (sampleCount <= 0) return;
+      const view = new DataView(uint8Bytes.buffer, uint8Bytes.byteOffset, sampleCount * 2);
+      const float32 = new Float32Array(sampleCount);
+      for (let i = 0; i < sampleCount; i++) {
+        float32[i] = view.getInt16(i * 2, true) / 32768.0;
+      }
+      waveLabel.textContent = "PLAYING PCM";
+      drawWave(float32, "#34d399");
+
+      const audioBuf = playCtx.createBuffer(1, sampleCount, 16000);
+      audioBuf.copyToChannel(float32, 0);
+      const src = playCtx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(playCtx.destination);
+      src.onended = () => {
+        activeSources = activeSources.filter(item => item !== src);
+        if (activeSources.length === 0 && !isRecording && document.body.dataset.state === "speaking") {
+          waveLabel.textContent = "IDLE";
+          drawIdleWave();
+          setAppState("idle", "待机", undefined, "IDLE · 点击继续对话");
+        }
+      };
+
+      const startAt = Math.max(playCtx.currentTime, nextPlayTime);
+      src.start(startAt);
+      activeSources.push(src);
+      nextPlayTime = startAt + audioBuf.duration;
+    }
+
+    // ================= 1. /tts 测试 =================
+    async function testTts() {
+      unlockAudio();
+      const text = document.getElementById("ttsText").value.trim();
+      const voice = document.getElementById("ttsVoice").value;
+      const btn = document.getElementById("ttsBtn");
+      const info = document.getElementById("ttsInfo");
+      if (!text) return;
+
+      btn.disabled = true;
+      info.textContent = "合成中...";
+      resetPlayer();
+      setAppState("thinking", "TTS 合成中");
+      const t0 = performance.now();
+
+      try {
+        const resp = await fetch(`${baseUrlInput.value.replace(/\/$/, "")}/tts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, voice })
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+        const engine = resp.headers.get("X-TTS-Engine") || "unknown";
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        const cost = ((performance.now() - t0) / 1000).toFixed(2);
+
+        document.body.dataset.emotion = "happy";
+        setAppState("speaking", "播放中");
+        enqueuePcm16(buf);
+        info.textContent = `${cost}s · ${engine}`;
+        document.getElementById("mEngine").textContent = engine;
+        document.getElementById("mTotal").textContent = `${cost}s / ${(buf.byteLength / 1024).toFixed(1)}KB`;
+        log(`/tts 成功 | 引擎: ${engine} | 耗时: ${cost}s | AudioContext: ${playCtx.state}`);
+      } catch (e) {
+        info.textContent = "失败";
+        log(`/tts 失败: ${e.message}`);
+        setAppState("idle", "待机");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ================= 2. 录音与打断 =================
+    let isRecording = false;
+    let recCtx = null, mediaStream = null, recNode = null;
+    let recChunks = [];
+
+    function toggleRecord() {
+      unlockAudio(); // 必须在点击手势内同步执行，确保 iOS 有声
+      if (!isRecording) startRecording();
+      else stopRecordingAndSend();
+    }
+
+    async function startRecording() {
+      if (isRecording) return;
+      const btn = document.getElementById("recBtn");
+      try {
+        // 播报中点击直接打断
+        if (activeSources.length > 0 || currentAbort) stopPlayback();
+
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = recCtx.createMediaStreamSource(mediaStream);
+        recNode = recCtx.createScriptProcessor(4096, 1, 1);
+        recChunks = [];
+        recNode.onaudioprocess = (e) => {
+          const data = new Float32Array(e.inputBuffer.getChannelData(0));
+          recChunks.push(data);
+          drawWave(data, "#fb7185");
+        };
+        source.connect(recNode);
+        recNode.connect(recCtx.destination);
+
+        isRecording = true;
+        btn.textContent = "停止并发送";
+        btn.classList.add("recording");
+        waveLabel.textContent = "RECORDING";
+        setAppState("listening", "录音中...", "正在聆听…", "RECORDING · 再次点击发送");
+        log(`开始录音 (${recCtx.sampleRate}Hz)`);
+      } catch (e) {
+        log(`无法打开麦克风: ${e.message}`);
+        setAppState("idle", "麦克风不可用", "无法访问麦克风，请检查 HTTPS 或权限", "ERROR");
+      }
+    }
+
+    async function stopRecordingAndSend() {
+      if (!isRecording) return;
+      const btn = document.getElementById("recBtn");
+      isRecording = false;
+      btn.textContent = "开始录音";
+      btn.classList.remove("recording");
+      waveLabel.textContent = "UPLOADING";
+      setAppState("thinking", "思考中...", "正在思考…", "UPLOADING · 等待首包");
+
+      const srcRate = recCtx.sampleRate;
+      recNode.disconnect();
+      mediaStream.getTracks().forEach(t => t.stop());
+      await recCtx.close();
+
+      const wavBlob = encodeWav16k(recChunks, srcRate);
+      log(`录音结束，16kHz WAV: ${(wavBlob.size / 1024).toFixed(1)}KB`);
+      await sendChatWav(wavBlob);
+    }
+
+    // 桌面端按住 Space 说话
+    let spaceHeld = false;
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && !spaceHeld && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        spaceHeld = true;
+        unlockAudio();
+        startRecording();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space" && spaceHeld) {
+        e.preventDefault();
+        spaceHeld = false;
+        stopRecordingAndSend();
+      }
+    });
+
+    // 拖拽上传 WAV
+    const chatPanel = document.getElementById("chatPanel");
+    chatPanel.addEventListener("dragover", (e) => { e.preventDefault(); chatPanel.classList.add("dragover"); });
+    chatPanel.addEventListener("dragleave", () => chatPanel.classList.remove("dragover"));
+    chatPanel.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      chatPanel.classList.remove("dragover");
+      unlockAudio();
+      const file = e.dataTransfer.files[0];
+      if (file) {
+        log(`拖入文件: ${file.name} (${(file.size / 1024).toFixed(1)}KB)`);
+        await sendChatWav(file);
+      }
+    });
+
+    function encodeWav16k(chunks, srcRate) {
+      const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+
+      const ratio = srcRate / 16000;
+      const outLen = Math.floor(merged.length / ratio);
+      const pcm = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const idx = i * ratio;
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(i0 + 1, merged.length - 1);
+        const s = merged[i0] + (merged[i1] - merged[i0]) * (idx - i0);
+        pcm[i] = Math.max(-32768, Math.min(32767, Math.round(s * 32767)));
+      }
+
+      const wavBuf = new ArrayBuffer(44 + pcm.byteLength);
+      const view = new DataView(wavBuf);
+      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + pcm.byteLength, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, 16000, true);
+      view.setUint32(28, 32000, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, pcm.byteLength, true);
+      new Uint8Array(wavBuf, 44).set(new Uint8Array(pcm.buffer));
+      return new Blob([wavBuf], { type: "audio/wav" });
+    }
+
+    async function uploadWav(input) {
+      unlockAudio();
+      const file = input.files[0];
+      if (!file) return;
+      log(`上传 WAV: ${file.name} (${(file.size / 1024).toFixed(1)}KB)`);
+      await sendChatWav(file);
+      input.value = "";
+    }
+
+    // ================= 3. 流式 /chat 请求 =================
+    async function sendChatWav(wavBlob) {
+      resetPlayer();
+      currentAbort = new AbortController();
+      const t0 = performance.now();
+      const mAsr = document.getElementById("mAsr");
+      const mEmotion = document.getElementById("mEmotion");
+      const mTtfa = document.getElementById("mTtfa");
+      const mTotal = document.getElementById("mTotal");
+
+      mAsr.textContent = "...";
+      mEmotion.textContent = "...";
+      mTtfa.textContent = "...";
+      mTotal.textContent = "...";
+
+      try {
+        const resp = await fetch(`${baseUrlInput.value.replace(/\/$/, "")}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "audio/wav" },
+          body: wavBlob,
+          signal: currentAbort.signal
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+
+        const emotion = resp.headers.get("X-Emotion") || "normal";
+        const rawUserText = resp.headers.get("X-User-Text") || "";
+        const userText = rawUserText ? decodeURIComponent(rawUserText) : "";
+
+        document.body.dataset.emotion = emotion;
+        mAsr.textContent = userText || "(空)";
+        mEmotion.textContent = emotion;
+        mEmotion.className = "v " + (emotion === "happy" ? "ok" : emotion === "thinking" ? "warn" : "accent");
+
+        if (!userText) {
+          setAppState("idle", "待机", "没听清，请再说一次", "ASR 为空");
+          log("/chat 识别为空，静默忽略");
+          return;
+        }
+
+        setAppState("thinking", "生成语音中...", `“${userText}”`, `[${emotion}] 等待首包音频…`);
+        log(`/chat 响应头 | ASR: 「${userText}」 | 情绪: [${emotion}] | AudioContext: ${playCtx.state}`);
+
+        const reader = resp.body.getReader();
+        let totalBytes = 0;
+        let firstAudio = false;
+        let leftover = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || value.byteLength === 0) continue;
+
+          if (!firstAudio) {
+            firstAudio = true;
+            const ttfa = ((performance.now() - t0) / 1000).toFixed(2);
+            mTtfa.textContent = `${ttfa}s`;
+            setAppState("speaking", "播报中...", `“${userText}”`, `SPEAKING · TTFA ${ttfa}s · [${emotion}]`);
+            log(`/chat 首包音频到达 TTFA: ${ttfa}s`);
+          }
+
+          let chunk = value;
+          if (leftover) {
+            const merged = new Uint8Array(leftover.byteLength + chunk.byteLength);
+            merged.set(leftover, 0);
+            merged.set(chunk, leftover.byteLength);
+            chunk = merged;
+            leftover = null;
+          }
+
+          if (chunk.byteLength % 2 !== 0) {
+            leftover = chunk.slice(chunk.byteLength - 1);
+            chunk = chunk.slice(0, chunk.byteLength - 1);
+          }
+
+          totalBytes += value.byteLength;
+          enqueuePcm16(chunk);
+        }
+
+        const totalSec = ((performance.now() - t0) / 1000).toFixed(2);
+        mTotal.textContent = `${totalSec}s / ${(totalBytes / 1024).toFixed(1)}KB`;
+        log(`/chat 流式结束 | 总耗时: ${totalSec}s | 音频: ${totalBytes}B`);
+        if (!firstAudio) setAppState("idle", "待机");
+      } catch (e) {
+        if (e.name === "AbortError") {
+          log("/chat 请求已打断");
+        } else {
+          log(`/chat 失败: ${e.message}`);
+          setAppState("idle", "待机", "请求失败，请检查服务端连接", "ERROR");
+        }
+      } finally {
+        currentAbort = null;
+      }
+    }
+  </script>
+</body>
+
+</html>

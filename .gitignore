@@ -1,0 +1,9 @@
+HELP.md
+target/
+models/
+venv/
+.vscode/
+# Local backend configuration and secrets
+/.env
+/.env.*
+!/.env.example
