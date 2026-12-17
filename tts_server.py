@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import os
 import queue
@@ -7,6 +8,7 @@ import ssl
 import subprocess
 import threading
 import time
+import wave
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlparse
@@ -18,9 +20,6 @@ try:
     import edge_tts
 except ImportError:
     edge_tts = None
-
-import herdr_bridge
-from agent import VoiceAgent
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -43,6 +42,9 @@ def load_env_file(env_path: str):
 
 
 load_env_file(os.path.join(BASE_DIR, ".env"))
+
+import herdr_bridge
+from agent import VoiceAgent
 
 # ================= 1. 基础配置 =================
 HOST = os.getenv("HOST", "0.0.0.0")
@@ -83,6 +85,8 @@ SYSTEM_PROMPT = os.getenv(
 
 asr_recognizer = None
 local_tts_engine = None
+asr_lock = threading.Lock()
+tts_lock = threading.Lock()
 sse_clients: list[queue.Queue] = []
 sse_lock = threading.Lock()
 
@@ -269,22 +273,71 @@ def apply_hotwords(text: str) -> str:
     return text
 
 
+def _decode_wav_to_16k_mono(wav_bytes: bytes) -> np.ndarray:
+    try:
+        with wave.open(io.BytesIO(wav_bytes), "rb") as w:
+            nchannels = w.getnchannels()
+            sampwidth = w.getsampwidth()
+            framerate = w.getframerate()
+            frames = w.readframes(w.getnframes())
+        if not frames:
+            return np.empty(0, dtype=np.float32)
+        if sampwidth == 2:
+            audio = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+        elif sampwidth == 1:
+            audio = (np.frombuffer(frames, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+        elif sampwidth == 4:
+            audio = np.frombuffer(frames, dtype=np.int32).astype(np.float32) / 2147483648.0
+        else:
+            raise ValueError(f"unsupported sampwidth={sampwidth}")
+        if nchannels > 1:
+            valid = (audio.size // nchannels) * nchannels
+            if valid == 0:
+                return np.empty(0, dtype=np.float32)
+            audio = audio[:valid].reshape(-1, nchannels).mean(axis=1)
+        if framerate != 16000 and audio.size > 0:
+            target_len = max(1, int(audio.size * 16000 / framerate))
+            x_old = np.linspace(0.0, 1.0, audio.size, endpoint=False)
+            x_new = np.linspace(0.0, 1.0, target_len, endpoint=False)
+            audio = np.interp(x_new, x_old, audio).astype(np.float32)
+        return audio
+    except (wave.Error, ValueError):
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0", "-f", "s16le", "-acodec", "pcm_s16le",
+                "-ar", "16000", "-ac", "1", "pipe:1",
+            ],
+            input=wav_bytes,
+            capture_output=True,
+            check=True,
+            timeout=5,
+        )
+        pcm = proc.stdout
+        pcm = pcm[: len(pcm) - (len(pcm) % 2)]
+        if not pcm:
+            return np.empty(0, dtype=np.float32)
+        return np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_wav(wav_bytes: bytes) -> str:
-    pcm_bytes = wav_bytes[44:]
-    pcm_bytes = pcm_bytes[: len(pcm_bytes) - (len(pcm_bytes) % 2)]
-    if not pcm_bytes:
+    if asr_recognizer is None:
+        raise RuntimeError("ASR recognizer not initialized")
+    audio = _decode_wav_to_16k_mono(wav_bytes)
+    if audio.size == 0:
         return ""
 
-    audio = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
     audio = audio - np.mean(audio)
     peak = float(np.max(np.abs(audio)))
     if peak > 1e-4:
         audio = audio / peak * 0.85
 
-    stream = asr_recognizer.create_stream()
-    stream.accept_waveform(16000, audio)
-    asr_recognizer.decode_stream(stream)
-    return apply_hotwords(stream.result.text.strip())
+    with asr_lock:
+        stream = asr_recognizer.create_stream()
+        stream.accept_waveform(16000, audio)
+        asr_recognizer.decode_stream(stream)
+        text = stream.result.text.strip()
+    return apply_hotwords(text)
 
 
 async def _synth_edge_tts(text: str, voice: str) -> bytes:
@@ -315,7 +368,8 @@ async def _synth_edge_tts(text: str, voice: str) -> bytes:
 def synth_local_melo(text: str) -> bytes:
     if local_tts_engine is None or not text:
         return b""
-    audio = local_tts_engine.generate(text, sid=0, speed=TTS_LOCAL_SPEED)
+    with tts_lock:
+        audio = local_tts_engine.generate(text, sid=0, speed=TTS_LOCAL_SPEED)
     samples = np.asarray(audio.samples, dtype=np.float32)
     if samples.size == 0:
         return b""
@@ -460,6 +514,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
             self.send_cors_headers()
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(body)
             return
@@ -487,49 +542,64 @@ class RobotServerHandler(BaseHTTPRequestHandler):
         user_entry = append_chat_history("user", user_text)
         broadcast_sse({"type": "chat_message", **user_entry})
 
-        emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(user_text)
-        emotion_ready.wait(timeout=15.0)
+        cancel_event = threading.Event()
+        headers_sent = False
+        emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(
+            user_text, cancel_event=cancel_event
+        )
+        try:
+            emotion_ready.wait(timeout=30.0)
 
-        self.send_response(200)
-        self.send_cors_headers()
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("X-Emotion", emotion_box["emotion"])
-        self.send_header("X-User-Text", quote(user_text))
-        self.send_header("Connection", "close")
-        self.end_headers()
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("X-Emotion", emotion_box["emotion"])
+            self.send_header("X-User-Text", quote(user_text))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            headers_sent = True
 
-        first_audio_sent = False
-        total_bytes = 0
-        reply_parts = []
-        while True:
-            seg = sentence_q.get()
-            if seg is None:
-                break
-            reply_parts.append(seg)
-            t_seg = time.time()
-            pcm_chunk, engine = synth_pcm_with_fallback(seg, DEFAULT_VOICE)
-            if pcm_chunk:
-                self.wfile.write(pcm_chunk)
-                self.wfile.flush()
-                total_bytes += len(pcm_chunk)
-                if not first_audio_sent:
-                    first_audio_sent = True
-                    print(f"[Chat] 首句出声 TTFA: {time.time() - t0:.2f}s [{engine}] | 首句: 「{seg}」({len(pcm_chunk)}B)")
-                else:
-                    print(f"[Chat] 续句推送 ({time.time() - t_seg:.2f}s) [{engine}]: 「{seg}」({len(pcm_chunk)}B)")
+            first_audio_sent = False
+            total_bytes = 0
+            reply_parts = []
+            while True:
+                seg = sentence_q.get()
+                if seg is None:
+                    break
+                reply_parts.append(seg)
+                t_seg = time.time()
+                pcm_chunk, engine = synth_pcm_with_fallback(seg, DEFAULT_VOICE)
+                if pcm_chunk:
+                    self.wfile.write(pcm_chunk)
+                    self.wfile.flush()
+                    total_bytes += len(pcm_chunk)
+                    if not first_audio_sent:
+                        first_audio_sent = True
+                        print(f"[Chat] 首句出声 TTFA: {time.time() - t0:.2f}s [{engine}] | 首句: 「{seg}」({len(pcm_chunk)}B)")
+                    else:
+                        print(f"[Chat] 续句推送 ({time.time() - t_seg:.2f}s) [{engine}]: 「{seg}」({len(pcm_chunk)}B)")
 
-        full_reply = "".join(reply_parts).strip()
-        if full_reply:
-            ai_entry = append_chat_history("assistant", full_reply, emotion=emotion_box["emotion"])
-            broadcast_sse({
-                "type": "llm_reply",
-                "emotion": emotion_box["emotion"],
-                "text": full_reply,
-                "id": ai_entry["id"],
-                "ts": ai_entry["ts"],
-                "timestamp": ai_entry["timestamp"],
-            })
-        print(f"[Chat] 流式结束 | 总耗时: {time.time() - t0:.2f}s | 总音频: {total_bytes} bytes\n")
+            full_reply = "".join(reply_parts).strip()
+            if full_reply:
+                ai_entry = append_chat_history("assistant", full_reply, emotion=emotion_box["emotion"])
+                broadcast_sse({
+                    "type": "llm_reply",
+                    "emotion": emotion_box["emotion"],
+                    "text": full_reply,
+                    "id": ai_entry["id"],
+                    "ts": ai_entry["ts"],
+                    "timestamp": ai_entry["timestamp"],
+                })
+            print(f"[Chat] 流式结束 | 总耗时: {time.time() - t0:.2f}s | 总音频: {total_bytes} bytes\n")
+        except (BrokenPipeError, ConnectionResetError):
+            cancel_event.set()
+            raise
+        except Exception as e:
+            cancel_event.set()
+            if not headers_sent:
+                self.send_json_error(500, str(e))
+            else:
+                print(f"[Chat] 流式推送异常: {e}")
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -577,7 +647,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                 broadcast_sse({"type": "chat_message", **user_entry})
 
                 emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(user_text)
-                emotion_ready.wait(timeout=15.0)
+                emotion_ready.wait(timeout=30.0)
                 chunks = []
                 while True:
                     seg = sentence_q.get()
@@ -649,10 +719,11 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                     return
 
                 self._stream_agent_audio(user_text, t0)
-            except BrokenPipeError:
+            except (BrokenPipeError, ConnectionResetError):
                 print("[Chat] 客户端提前断开连接")
             except Exception as e:
                 print(f"[Chat] Error: {e}")
+                self.send_json_error(500, str(e))
             return
 
         self.send_json_error(404, "not found")

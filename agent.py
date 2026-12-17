@@ -27,7 +27,7 @@ class VoiceAgent:
         model: str,
         system_prompt: str,
         temperature: float = 0.7,
-        max_tokens: int = 1024,
+        max_tokens: int = 4096,
         max_history: int = 999,
         max_tool_steps: int = 99,
         timeout: float = 120.0,
@@ -46,11 +46,18 @@ class VoiceAgent:
 
         self.history: list[dict[str, Any]] = []
         self._history_lock = threading.Lock()
-        self._session = requests.Session()
+        self._tls = threading.local()
 
         self._tool_schemas: list[dict[str, Any]] = []
         self._tool_executors: dict[str, Callable[[str, dict[str, Any]], str]] = {}
         self._context_providers: list[Callable[[], str]] = []
+
+    def _get_session(self) -> requests.Session:
+        sess = getattr(self._tls, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            self._tls.session = sess
+        return sess
 
     def register_tools(
         self,
@@ -99,6 +106,7 @@ class VoiceAgent:
         emotion_box: dict[str, str],
         emotion_ready: threading.Event,
         sentence_q: queue.Queue,
+        cancel_event: threading.Event | None = None,
     ) -> tuple[str, list[dict[str, Any]], bool]:
         url = f"{self.base_url}/chat/completions"
         headers = {
@@ -123,12 +131,14 @@ class VoiceAgent:
         sent_any = False
         tool_calls_map: dict[int, dict[str, Any]] = {}
 
-        with self._session.post(
+        with self._get_session().post(
             url, headers=headers, json=payload, stream=True, timeout=self.timeout
         ) as resp:
             resp.raise_for_status()
             resp.encoding = "utf-8"
             for raw_line in resp.iter_lines(decode_unicode=True):
+                if cancel_event and cancel_event.is_set():
+                    break
                 if not raw_line or not raw_line.startswith("data:"):
                     continue
                 data_str = raw_line[5:].strip()
@@ -137,7 +147,7 @@ class VoiceAgent:
                 try:
                     chunk_json = json.loads(data_str)
                 except json.JSONDecodeError:
-                    break
+                    continue
 
                 choices = chunk_json.get("choices") or []
                 if not choices:
@@ -212,7 +222,15 @@ class VoiceAgent:
                         seg_buf = ""
 
         if tool_calls_map:
-            return "", [tool_calls_map[i] for i in sorted(tool_calls_map.keys())], sent_any
+            if not emotion_parsed and prefix_buf.strip():
+                sentence_q.put(prefix_buf.strip())
+                sent_any = True
+                full_clean_reply.append(prefix_buf.strip())
+            elif seg_buf.strip():
+                sentence_q.put(seg_buf.strip())
+                sent_any = True
+                full_clean_reply.append(seg_buf.strip())
+            return "".join(full_clean_reply).strip(), [tool_calls_map[i] for i in sorted(tool_calls_map.keys())], sent_any
 
         if not emotion_parsed:
             emotion_ready.set()
@@ -232,6 +250,7 @@ class VoiceAgent:
         emotion_box: dict[str, str],
         emotion_ready: threading.Event,
         sentence_q: queue.Queue,
+        cancel_event: threading.Event | None = None,
     ):
         with self._history_lock:
             history_snapshot = list(self.history)
@@ -247,6 +266,8 @@ class VoiceAgent:
         try:
             total_rounds = self.max_tool_steps + 1
             for step in range(total_rounds):
+                if cancel_event and cancel_event.is_set():
+                    break
                 allow_tools = step < self.max_tool_steps
                 if not allow_tools:
                     messages.append({
@@ -255,16 +276,20 @@ class VoiceAgent:
                     })
 
                 text, tool_calls, sent_now = self._stream_once(
-                    messages, allow_tools, emotion_box, emotion_ready, sentence_q
+                    messages, allow_tools, emotion_box, emotion_ready, sentence_q, cancel_event
                 )
                 sent_any_sentence = sent_any_sentence or sent_now
 
+                if cancel_event and cancel_event.is_set():
+                    break
                 if not tool_calls:
                     final_text = text
                     break
 
-                messages.append({"role": "assistant", "content": None, "tool_calls": tool_calls})
+                messages.append({"role": "assistant", "content": text or None, "tool_calls": tool_calls})
                 for tc in tool_calls:
+                    if cancel_event and cancel_event.is_set():
+                        break
                     call_id = tc["id"]
                     fn_name = tc["function"]["name"]
                     raw_args = tc["function"]["arguments"] or "{}"
@@ -312,7 +337,8 @@ class VoiceAgent:
                         "content": result,
                     })
 
-            if final_text:
+            cancelled = bool(cancel_event and cancel_event.is_set())
+            if final_text and not cancelled:
                 with self._history_lock:
                     self.history.append({"role": "user", "content": user_text})
                     self.history.append({"role": "assistant", "content": final_text})
@@ -325,18 +351,22 @@ class VoiceAgent:
             emotion_ready.set()
         finally:
             emotion_ready.set()
-            if not sent_any_sentence:
+            if not sent_any_sentence and not (cancel_event and cancel_event.is_set()):
                 sentence_q.put("抱歉，刚才处理中断了，请再试一次。")
             sentence_q.put(None)
 
-    def start_chat(self, user_text: str) -> tuple[dict[str, str], threading.Event, queue.Queue]:
+    def start_chat(
+        self,
+        user_text: str,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[dict[str, str], threading.Event, queue.Queue]:
         """异步启动一轮流式对话，返回 (emotion_box, emotion_ready, sentence_q)"""
         emotion_box = {"emotion": "normal"}
         emotion_ready = threading.Event()
         sentence_q: queue.Queue = queue.Queue()
         threading.Thread(
             target=self._run_loop,
-            args=(user_text, emotion_box, emotion_ready, sentence_q),
+            args=(user_text, emotion_box, emotion_ready, sentence_q, cancel_event),
             daemon=True,
         ).start()
         return emotion_box, emotion_ready, sentence_q

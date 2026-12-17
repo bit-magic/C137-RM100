@@ -3,7 +3,8 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ESP32 语音助手</title>
   <meta name="theme-color" content="#090c12" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -31,6 +32,9 @@
       --tool: #a78bfa;
       --radius: 10px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --vvh: 100dvh;
+      --vvt: 0px;
     }
 
     * {
@@ -51,16 +55,29 @@
     }
 
     /* 模式显隐控制 */
+    html:has(body.mode-simple) {
+      height: 100%;
+      overflow: hidden;
+    }
+
     body.mode-simple {
-      height: 100dvh;
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: var(--vvt);
+      height: var(--vvh);
+      min-height: 0;
       overflow: hidden;
     }
 
     @media (min-width: 769px) and (max-height: 580px) {
-      body.mode-simple {
-        height: auto;
-        min-height: 100dvh;
-        overflow: visible;
+      .simple-hero {
+        padding-top: 24px !important;
+      }
+
+      .pixel-face {
+        padding: 20px 34px;
+        gap: 16px;
       }
     }
 
@@ -84,6 +101,24 @@
       margin: 0 auto;
       z-index: 10;
       flex-shrink: 0;
+    }
+
+    body.mode-simple .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      max-width: none;
+      justify-content: space-between;
+      align-items: center;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    body.mode-simple .topbar .brand,
+    body.mode-simple .topbar .mode-switch {
+      display: none;
     }
 
     .brand {
@@ -153,58 +188,112 @@
       font-weight: 500;
     }
 
-    .mobile-mode-btn {
+    .mobile-mode-btn,
+    .mobile-status-pill {
       display: none;
     }
 
-    /* ================= 极简对话视图（复古像素眼） ================= */
+    /* 极简模式顶部弱化状态指示 & 调试台切换按钮 */
+    body.mode-simple .mobile-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 4px;
+      background: transparent;
+      border: none;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.4px;
+      color: rgba(148, 163, 184, 0.35);
+      transition: color 0.25s ease;
+    }
+
+    body.mode-simple .mobile-status-pill .m-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(52, 211, 153, 0.45);
+      transition: background 0.25s ease;
+    }
+
+    [data-state]:not([data-state="idle"]) .mobile-status-pill {
+      color: rgba(148, 163, 184, 0.65);
+    }
+
+    [data-state="listening"] .mobile-status-pill .m-dot {
+      background: var(--coral);
+    }
+
+    [data-state="thinking"] .mobile-status-pill .m-dot {
+      background: var(--warn);
+    }
+
+    [data-state="tooling"] .mobile-status-pill .m-dot {
+      background: var(--tool);
+    }
+
+    [data-state="speaking"] .mobile-status-pill .m-dot {
+      background: var(--accent);
+    }
+
+    body.mode-simple .mobile-mode-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: rgba(148, 163, 184, 0.35);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: color 0.2s ease, background 0.2s ease, transform 0.12s;
+    }
+
+    body.mode-simple .mobile-mode-btn:hover,
+    body.mode-simple .mobile-mode-btn:active {
+      color: rgba(226, 232, 240, 0.85);
+      background: rgba(148, 163, 184, 0.08);
+    }
+
+    body.mode-simple .mobile-mode-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* ================= 极简对话视图（全端统一结构，仅机器人区域区分大屏/小屏） ================= */
     #simpleView {
       flex: 1;
+      min-height: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+      user-select: none;
+      overflow: hidden;
+    }
+
+    /* 机器人区域（大屏保持居中卡片现状；小屏在下方 @media 中全宽贴边） */
+    .simple-hero {
+      width: 100%;
+      flex: 1 1 auto;
       min-height: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: center;
       gap: 18px;
-      padding: 10px calc(20px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
-      user-select: none;
-      overflow-y: auto;
-    }
-
-    #simpleView.chat-open {
-      gap: 14px;
-      overflow-y: hidden;
-    }
-
-    .simple-hero {
-      margin-top: auto;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      flex-shrink: 0;
+      padding: calc(44px + env(safe-area-inset-top, 0px)) 20px 12px;
+      position: relative;
+      transition: padding 0.3s var(--ease), gap 0.3s var(--ease);
     }
 
     #simpleView.chat-open .simple-hero {
-      margin-top: 0;
-    }
-
-    @media (min-width: 769px) and (max-height: 580px) {
-      #simpleView,
-      #simpleView.chat-open {
-        gap: 12px;
-        padding-top: 8px;
-        overflow-y: auto;
-      }
-
-      .simple-hero {
-        margin-top: 0 !important;
-      }
-
-      .pixel-face {
-        padding: 20px 34px;
-        gap: 16px;
-      }
+      flex: 0 0 auto;
+      padding: calc(20px + env(safe-area-inset-top, 0px)) 20px 10px;
+      gap: 10px;
     }
 
     .pixel-face {
@@ -224,7 +313,16 @@
       flex-shrink: 0;
     }
 
-    /* 表情柔和背景光晕层（默认近黑，复用现有 data-state / data-emotion，低亮度不抢表情） */
+    .face-rig {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: inherit;
+      transition: transform 0.34s var(--ease);
+    }
+
     .pixel-face::before {
       content: "";
       position: absolute;
@@ -236,12 +334,10 @@
       -webkit-mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 42%, transparent 74%);
       mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 42%, transparent 74%);
       transform: scale(0.92);
-      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.55s ease,
-        transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.55s var(--ease), background-color 0.55s ease, transform 0.55s var(--ease);
     }
 
-    .pixel-face > * {
+    .pixel-face>* {
       position: relative;
       z-index: 1;
     }
@@ -499,40 +595,141 @@
 
     .subtitle-box {
       text-align: center;
-      min-height: 50px;
-      max-width: 340px;
+      min-height: 28px;
+      max-width: 420px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.25s var(--ease);
+    }
+
+    #simpleView.chat-open .subtitle-box {
+      display: none;
     }
 
     .subtitle-text {
-      font-size: 15px;
-      color: #cbd5e1;
+      font-size: 14.5px;
+      color: rgba(226, 232, 240, 0.84);
       line-height: 1.45;
     }
 
-    .subtitle-meta {
-      font-family: var(--mono);
-      font-size: 11px;
+    .swipe-hint-bar {
+      display: block;
+      width: 28px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.25);
+    }
+
+    .visor-collapse-btn {
+      background: rgba(148, 163, 184, 0.14);
+      border: none;
       color: var(--muted);
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 11px;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s, opacity 0.2s ease;
+    }
+
+    .visor-collapse-btn:hover {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.22);
+    }
+
+    #simpleView.chat-open .visor-collapse-btn {
+      display: inline-flex;
+    }
+
+    /* 对话区 + 底部单键/胶囊输入栏（大屏与小屏对齐） */
+    .simple-lower-panel {
+      flex: 0 0 auto;
+      width: 100%;
+      max-width: 600px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    #simpleView.chat-open .simple-lower-panel {
+      flex: 1 1 0px;
+      min-height: 0;
+    }
+
+    .simple-chat-drawer {
+      width: 100%;
+      flex: 0 0 0px;
+      opacity: 0;
+      overflow: hidden;
+      user-select: text;
+      transition: opacity 0.22s ease;
+    }
+
+    .simple-chat-drawer.open {
+      flex: 1 1 0px;
+      min-height: 0;
+      opacity: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-drawer-body {
+      display: none;
+    }
+
+    .simple-chat-drawer.open .chat-drawer-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wechat-list {
+      flex: 1;
+      min-height: 0;
+      padding: 12px 14px 14px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: transparent;
+    }
+
+    .simple-input-dock {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 12px 20px calc(26px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex-shrink: 0;
+      background: var(--bg);
     }
 
     .simple-actions {
+      position: relative;
+      width: 100%;
       display: flex;
       align-items: center;
-      gap: 18px;
+      justify-content: center;
       flex-shrink: 0;
     }
 
     .mic-btn {
-      width: 68px;
-      height: 68px;
+      width: 64px;
+      height: 64px;
       border-radius: 50%;
-      border: 1.5px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--text);
+      border: 1.5px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -549,6 +746,12 @@
       border-color: var(--coral);
       color: var(--coral);
       animation: micPulse 1.2s infinite;
+    }
+
+    [data-state="thinking"] .mic-btn {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.55);
+      color: var(--warn);
     }
 
     [data-state="tooling"] .mic-btn {
@@ -575,37 +778,53 @@
       }
     }
 
-    /* 极简模式底部包装（大屏透明透传，小屏为一体化下半区） */
-    .simple-lower-panel {
-      display: contents;
+    .mobile-tiny-kb {
+      position: absolute;
+      right: 4px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      color: rgba(148, 163, 184, 0.35);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: color 0.15s, background 0.15s;
     }
 
-    /* 极简模式底部输入区（大屏分离、小屏融合） */
-    .simple-input-dock {
-      margin-bottom: auto;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      width: 100%;
-      flex-shrink: 0;
+    .mobile-tiny-kb:hover,
+    .mobile-tiny-kb:active {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.08);
+    }
+
+    #simpleView:not(.chat-open) .simple-text-bar {
+      display: none;
     }
 
     #simpleView.chat-open .simple-input-dock {
-      margin-bottom: 0;
+      padding: 8px 14px calc(18px + env(safe-area-inset-bottom, 0px));
     }
 
-    /* 极简模式文字输入栏 */
+    body.kb-active #simpleView.chat-open .simple-input-dock {
+      padding-bottom: 8px;
+    }
+
+    #simpleView.chat-open .simple-actions {
+      display: none;
+    }
+
     .simple-text-bar {
       display: flex;
       align-items: center;
       gap: 8px;
       width: 100%;
-      max-width: 360px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 5px 6px 5px 16px;
+      padding: 4px 5px 4px 16px;
       transition: border-color 0.2s;
       flex-shrink: 0;
     }
@@ -616,6 +835,7 @@
 
     .simple-text-bar input {
       flex: 1;
+      height: 36px;
       background: transparent;
       border: none;
       color: var(--text);
@@ -628,166 +848,36 @@
       color: var(--muted);
     }
 
-    .simple-send-btn {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 6px 14px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .simple-send-btn:hover {
-      background: #2563eb;
-      border-color: #2563eb;
-      color: #fff;
-    }
-
-    /* 极简模式可折叠微信风格对话记录 */
-    .simple-chat-drawer {
-      width: 100%;
-      max-width: 380px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      overflow: hidden;
-      flex-shrink: 0;
-      user-select: text;
-    }
-
-    .simple-chat-drawer.open {
-      flex: 1;
-      min-height: 150px;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .chat-drawer-toggle {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 14px;
-      background: transparent;
-      border: none;
-      color: var(--text);
-      font-size: 13px;
-      cursor: pointer;
-      text-align: left;
-    }
-
-    .chat-drawer-toggle:active {
-      background: rgba(255, 255, 255, 0.03);
-    }
-
-    .chat-drawer-title {
-      font-weight: 600;
-      white-space: nowrap;
+    .mobile-dual-btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-    }
-
-    .chat-count-badge {
-      font-family: var(--mono);
-      font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      color: var(--accent);
-      border: 1px solid var(--border);
-    }
-
-    .chat-drawer-preview {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .chat-drawer-chevron {
-      color: var(--muted);
-      transition: transform 0.2s ease;
-      flex-shrink: 0;
-    }
-
-    .simple-chat-drawer.open .chat-drawer-chevron {
-      transform: rotate(180deg);
-    }
-
-    .chat-drawer-body {
-      display: none;
-      border-top: 1px solid var(--border);
-    }
-
-    .simple-chat-drawer.open .chat-drawer-body {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .chat-drawer-toolbar {
-      display: none;
-      align-items: center;
-      justify-content: flex-end;
-      padding: 6px 12px;
-      background: #0e1420;
-      border-bottom: 1px solid var(--border);
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .chat-clear-btn {
-      background: transparent;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
       border: none;
-      color: var(--muted);
-      font-size: 11px;
-      padding: 2px 6px;
-      border-radius: 4px;
-      cursor: pointer;
-    }
-
-    .chat-clear-btn:hover {
-      color: var(--text);
       background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s, transform 0.12s;
     }
 
-    .wechat-list {
-      background: #111622;
-      padding: 12px 10px 14px;
-      max-height: 290px;
-      min-height: 110px;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+    .mobile-dual-btn:active {
+      transform: scale(0.92);
     }
 
-    .simple-chat-drawer.open .wechat-list {
-      flex: 1;
-      min-height: 0;
-      max-height: none;
+    .mobile-dual-btn.is-send {
+      background: var(--accent);
+      color: #04101d;
     }
 
-    @media (min-width: 769px) and (max-height: 580px) {
-      .simple-chat-drawer.open {
-        flex: 0 0 auto;
-      }
-
-      .simple-chat-drawer.open .wechat-list {
-        max-height: 220px;
-      }
+    [data-state="listening"] .mobile-dual-btn:not(.is-send) {
+      background: rgba(251, 113, 133, 0.2);
+      color: var(--coral);
     }
 
+    /* 对话气泡（无头像圆角风） */
     .wx-empty {
       margin: auto;
       font-size: 12px;
@@ -798,189 +888,75 @@
 
     .wx-time {
       align-self: center;
-      font-size: 11px;
-      color: #8b9bb4;
-      background: rgba(148, 163, 184, 0.1);
-      padding: 2px 8px;
-      border-radius: 4px;
-      line-height: 1.3;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: rgba(139, 155, 180, 0.5);
+      padding: 2px 0;
+      line-height: 1.2;
     }
 
     .wx-row {
       display: flex;
       align-items: flex-start;
-      gap: 9px;
+      gap: 8px;
     }
 
     .wx-row.wx-user {
       flex-direction: row-reverse;
     }
 
-    .wx-avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 6px;
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      font-weight: 600;
-    }
-
-    .wx-avatar-ai {
-      background: #000;
-      border: 1px solid #1e293b;
-      gap: 5px;
-    }
-
-    .wx-avatar-ai span {
-      width: 5px;
-      height: 7px;
-      border-radius: 1.5px;
-      background: var(--accent);
-      box-shadow: 0 0 4px rgba(56, 189, 248, 0.6);
-    }
-
-    .wx-avatar-user {
-      background: #2aae67;
-      color: #052e16;
-    }
-
     .wx-bubble {
-      position: relative;
-      max-width: calc(100% - 84px);
-      padding: 8px 11px;
-      border-radius: 6px;
-      font-size: 14px;
+      max-width: 80%;
+      padding: 9px 12px;
+      border-radius: 13px;
+      font-size: 13.5px;
       line-height: 1.48;
       word-break: break-word;
       white-space: pre-wrap;
     }
 
     .wx-bubble-ai {
-      background: #232c3d;
-      color: #e2e8f0;
-    }
-
-    .wx-bubble-ai::before {
-      content: "";
-      position: absolute;
-      left: -5px;
-      top: 11px;
-      width: 0;
-      height: 0;
-      border-top: 5px solid transparent;
-      border-bottom: 5px solid transparent;
-      border-right: 6px solid #232c3d;
+      background: #1d2638;
+      color: var(--text);
+      border-top-left-radius: 4px;
     }
 
     .wx-bubble-user {
-      background: #95ec69;
-      color: #111827;
-    }
-
-    .wx-bubble-user::before {
-      content: "";
-      position: absolute;
-      right: -5px;
-      top: 11px;
-      width: 0;
-      height: 0;
-      border-top: 5px solid transparent;
-      border-bottom: 5px solid transparent;
-      border-left: 6px solid #95ec69;
+      background: #2563eb;
+      color: #fff;
+      border-top-right-radius: 4px;
     }
 
     .wx-tag {
-      display: block;
-      width: fit-content;
+      display: inline-block;
+      font-family: var(--mono);
       font-size: 10px;
-      color: var(--warn);
-      background: rgba(251, 191, 36, 0.14);
-      padding: 1px 5px;
-      border-radius: 3px;
+      color: var(--tool);
+      background: rgba(167, 139, 250, 0.14);
+      padding: 1px 6px;
+      border-radius: 4px;
       margin-bottom: 4px;
     }
 
-    /* 小屏（手机端）极简对话专属布局：
-       - 隐藏顶部文字与切换文字，仅保留右上角小图标切换按钮
-       - 机器人头像自身占满上半屏且横向 100% 宽度
-       - 对话折叠控件紧贴机器人区域最下沿，展开时向上顶出并隐藏机器人上半区
-       - 底部语音按钮与输入框/对话控件融合为一体化下区 */
+    /* ================= 小屏差异（仅机器人区域全宽沉浸视窗与键盘压缩） ================= */
     @media (max-width: 768px) {
-      body.mode-simple .topbar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        max-width: none;
-        justify-content: flex-end;
-        padding: calc(10px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
-        pointer-events: none;
-        z-index: 30;
-      }
-
-      body.mode-simple .topbar .brand,
-      body.mode-simple .topbar .mode-switch {
-        display: none;
-      }
-
-      body.mode-simple .mobile-mode-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: rgba(19, 26, 38, 0.72);
-        border: 1px solid var(--border-strong);
-        color: var(--muted);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        pointer-events: auto;
-        cursor: pointer;
-        transition: color 0.15s, border-color 0.15s, transform 0.12s;
-      }
-
-      body.mode-simple .mobile-mode-btn:active {
-        transform: scale(0.92);
-        color: var(--text);
-      }
-
-      #simpleView {
-        gap: 0;
-        padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
-        overflow: hidden;
-      }
-
-      #simpleView.chat-open {
-        gap: 0;
-      }
-
       .simple-hero {
-        margin-top: 0;
-        position: relative;
-        width: 100%;
-        flex: 0 0 53dvh;
-        min-height: 220px;
-        max-height: 57dvh;
         gap: 0;
-        overflow: hidden;
-        transition: flex-basis 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-          min-height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-          max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-          opacity 0.2s ease,
-          transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        padding: 0;
+        min-height: 96px;
+        border-bottom: 1px solid transparent;
+        touch-action: pan-x;
+        transition: flex-basis 0.34s var(--ease), border-color 0.25s;
       }
 
       #simpleView.chat-open .simple-hero {
-        flex: 0 0 0px;
-        min-height: 0;
-        max-height: 0;
-        opacity: 0;
-        transform: translateY(-28px);
-        pointer-events: none;
+        flex: 0 0 calc(156px + env(safe-area-inset-top, 0px));
+        padding: 0;
+        border-bottom-color: var(--border);
+      }
+
+      body.kb-active #simpleView.chat-open .simple-hero {
+        flex: 0 0 calc(96px + env(safe-area-inset-top, 0px));
       }
 
       .pixel-face {
@@ -988,11 +964,14 @@
         height: 100%;
         flex: 1 1 0px;
         justify-content: center;
-        padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 40px;
-        gap: 28px;
+        padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 52px;
+        gap: 24px;
         border: none;
         border-radius: 0;
-        background: linear-gradient(180deg, #000000 0%, #04070d 82%, var(--bg) 100%);
+        background:
+          radial-gradient(rgba(148, 163, 184, 0.085) 1px, transparent 1px),
+          linear-gradient(180deg, #000000 0%, #05080f 84%, var(--bg) 100%);
+        background-size: 14px 14px, 100% 100%;
         box-shadow: none;
       }
 
@@ -1002,272 +981,109 @@
       }
 
       #simpleView.chat-open .pixel-face {
-        padding: 18px 20px;
-        gap: 20px;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 22px;
+        background:
+          radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+          linear-gradient(180deg, #000000 0%, #070c14 100%);
+        background-size: 12px 12px, 100% 100%;
       }
 
-      [data-state]:not([data-state="idle"]) #simpleView.chat-open .pixel-face::before {
-        opacity: 0;
+      #simpleView.chat-open .face-rig {
+        transform: scale(0.68) translateY(2px);
+      }
+
+      body.kb-active #simpleView.chat-open .face-rig {
+        transform: scale(0.46) translateY(0);
       }
 
       .eyes {
-        height: 70px;
-        gap: 54px;
+        height: 64px;
+        gap: 48px;
       }
 
       .eye {
-        width: 48px;
-        height: 60px;
-        border-radius: 10px;
+        width: 44px;
+        height: 54px;
+        border-radius: 9px;
       }
 
       [data-state="listening"] .eye {
-        height: 64px;
+        height: 58px;
       }
 
       [data-state="thinking"] .eye {
-        height: 20px;
+        height: 16px;
       }
 
       [data-state="tooling"] .eye {
-        height: 36px;
+        height: 32px;
       }
 
       [data-state="speaking"][data-emotion="happy"] .eye {
-        height: 30px;
+        height: 26px;
       }
 
       .mouth-wrap {
-        height: 22px;
+        height: 20px;
       }
 
       .mouth {
-        width: 36px;
-        height: 6px;
+        width: 32px;
+        height: 5px;
       }
 
       .subtitle-box {
         position: absolute;
-        left: 16px;
-        right: 16px;
+        left: 20px;
+        right: 20px;
         bottom: 12px;
         max-width: none;
         min-height: 0;
-        gap: 0;
+        z-index: 3;
+      }
+
+      #simpleView.chat-open .subtitle-box {
+        display: flex;
+        opacity: 0;
+        transform: translateY(10px);
         pointer-events: none;
       }
 
       .subtitle-text {
-        font-size: 13px;
-        color: rgba(203, 213, 225, 0.78);
+        font-size: 14px;
         max-width: 100%;
-        white-space: nowrap;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
         overflow: hidden;
-        text-overflow: ellipsis;
       }
 
-      .subtitle-meta {
-        display: none;
-      }
-
-      .simple-lower-panel {
-        flex: 1 1 0px;
-        min-height: 0;
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        background: transparent;
-      }
-
-      .simple-chat-drawer {
-        width: 100%;
-        max-width: none;
-        border: none;
-        border-radius: 0;
-        background: transparent;
-      }
-
-      .chat-drawer-toggle {
-        padding: 8px 14px;
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      .chat-drawer-title {
-        font-weight: 500;
-        color: rgba(148, 163, 184, 0.85);
-      }
-
-      .chat-drawer-title svg {
-        opacity: 0.7;
-      }
-
-      .chat-count-badge {
-        background: rgba(148, 163, 184, 0.1);
-        border-color: transparent;
-        color: var(--muted);
+      .visor-collapse-btn {
+        position: absolute;
+        bottom: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 5;
+        display: inline-flex;
         font-size: 10.5px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease 0.1s;
       }
 
-      .chat-drawer-preview {
-        color: rgba(139, 155, 180, 0.6);
-        font-size: 11.5px;
+      #simpleView.chat-open .visor-collapse-btn {
+        opacity: 1;
+        pointer-events: auto;
       }
 
-      .chat-drawer-chevron {
-        opacity: 0.55;
+      body.kb-active #simpleView.chat-open .visor-collapse-btn {
+        opacity: 0;
+        pointer-events: none;
       }
 
-      .simple-chat-drawer.open {
-        flex: 1 1 0px;
-        min-height: 0;
-        background: var(--bg);
-      }
-
-      .simple-chat-drawer.open .chat-drawer-body {
-        border-top: none;
-      }
-
-      .chat-drawer-toolbar {
-        background: transparent;
-        border-bottom: none;
-        padding: 2px 14px 4px;
-      }
-
-      .wechat-list {
-        background: transparent;
-      }
-
-      #simpleView.chat-open .chat-drawer-toggle {
-        padding: calc(14px + env(safe-area-inset-top, 0px)) 56px 10px 14px;
-      }
-
+      .simple-lower-panel,
       .simple-input-dock {
-        margin: auto;
-        width: calc(100% - 28px);
-        max-width: 420px;
-        background: transparent;
-        border: none;
-        border-radius: 0;
-        padding: 6px 0 8px;
-        gap: 16px;
-        box-shadow: none;
-        transition: all 0.2s ease;
-      }
-
-      #simpleView:not(.chat-open) .simple-input-dock {
-        margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-        margin-top: auto;
-      }
-
-      .simple-actions {
-        gap: 0;
-      }
-
-      .mic-btn {
-        width: 60px;
-        height: 60px;
-        border-width: 1px;
-        border-color: rgba(148, 163, 184, 0.16);
-        background: rgba(255, 255, 255, 0.04);
-      }
-
-      .simple-text-bar {
-        width: 100%;
         max-width: none;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-radius: 999px;
-        padding: 4px 5px 4px 16px;
-        gap: 6px;
-      }
-
-      .simple-text-bar input {
-        height: 36px;
-        font-size: 16px;
-      }
-
-      .simple-send-btn {
-        height: 36px;
-        padding: 0 15px;
-        font-size: 13.5px;
-        background: rgba(56, 189, 248, 0.16);
-        border-color: transparent;
-        color: var(--accent);
-      }
-
-      .simple-send-btn:hover {
-        background: #2563eb;
-        border-color: #2563eb;
-        color: #fff;
-      }
-
-      #simpleView.chat-open .simple-input-dock {
-        margin: 4px auto calc(12px + env(safe-area-inset-bottom, 0px));
-        width: calc(100% - 24px);
-        max-width: 440px;
-        flex-direction: row;
-        align-items: center;
-        gap: 6px;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(148, 163, 184, 0.14);
-        border-radius: 999px;
-        padding: 4px 5px;
-        box-shadow: none;
-      }
-
-      #simpleView.chat-open .mic-btn {
-        width: 38px;
-        height: 38px;
-        border-width: 1px;
-        border-color: transparent;
-        background: rgba(255, 255, 255, 0.05);
-      }
-
-      #simpleView.chat-open .mic-btn svg {
-        width: 19px;
-        height: 19px;
-      }
-
-      #simpleView.chat-open .simple-text-bar {
-        flex: 1;
-        min-width: 0;
-        background: transparent;
-        border: none;
-        padding: 0 0 0 4px;
-      }
-    }
-
-    @media (max-width: 768px) and (max-height: 580px) {
-      .simple-hero {
-        flex: 0 0 46dvh;
-        min-height: 150px;
-      }
-
-      .pixel-face {
-        padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 30px;
-        gap: 12px;
-      }
-
-      .eyes {
-        height: 42px;
-        gap: 34px;
-      }
-
-      .eye {
-        width: 32px;
-        height: 38px;
-      }
-
-      #simpleView:not(.chat-open) .simple-input-dock {
-        padding: 10px 12px;
-        gap: 8px;
-        margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-      }
-
-      #simpleView:not(.chat-open) .mic-btn {
-        width: 44px;
-        height: 44px;
       }
     }
 
@@ -1461,6 +1277,7 @@
     }
 
     @media (max-width: 768px) {
+
       textarea,
       select,
       .text-input,
@@ -1559,7 +1376,6 @@
       color: var(--warn);
     }
 
-    /* 底部 Tab 互斥栏 */
     .tab-bar {
       display: inline-flex;
       background: #06090f;
@@ -1613,7 +1429,6 @@
       animation: pulseScale 0.8s infinite alternate;
     }
 
-    /* 工具调用面板（无内部滚动条，随页面自然展开） */
     #toolPanel {
       display: none;
       flex-direction: column;
@@ -1779,54 +1594,57 @@
       <button id="btnModeSimple" class="active" onclick="setMode('simple')">极简对话</button>
       <button id="btnModeDebug" onclick="setMode('debug')">调试台</button>
     </div>
-    <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台" title="调试台">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
-        <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
-        <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
-        <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+
+    <!-- 移动端左上弱化状态 + 右上弱化调试图标 -->
+    <div class="mobile-status-pill" aria-hidden="true">
+      <span class="m-dot"></span>
+      <span id="mobileStateTag">IDLE</span>
+    </div>
+    <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台"
+      title="调试台">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="21" x2="4" y2="14" />
+        <line x1="4" y1="10" x2="4" y2="3" />
+        <line x1="12" y1="21" x2="12" y2="12" />
+        <line x1="12" y1="8" x2="12" y2="3" />
+        <line x1="20" y1="21" x2="20" y2="16" />
+        <line x1="20" y1="12" x2="20" y2="3" />
+        <line x1="1" y1="14" x2="7" y2="14" />
+        <line x1="9" y1="8" x2="15" y2="8" />
+        <line x1="17" y1="16" x2="23" y2="16" />
       </svg>
     </button>
   </header>
 
-  <!-- 视图 1：极简对话模式（复古像素眼） -->
+  <!-- 视图 1：极简对话模式 -->
   <main id="simpleView">
-    <div class="simple-hero">
+    <div class="simple-hero" id="simpleHero">
       <div class="pixel-face" onclick="toggleRecord()" title="点击对话 / 打断">
-        <div class="eyes">
-          <div class="eye"></div>
-          <div class="eye"></div>
-        </div>
-        <div class="mouth-wrap">
-          <div class="mouth"></div>
+        <div class="face-rig">
+          <div class="eyes">
+            <div class="eye"></div>
+            <div class="eye"></div>
+          </div>
+          <div class="mouth-wrap">
+            <div class="mouth"></div>
+          </div>
         </div>
       </div>
 
-      <div class="subtitle-box">
+      <div class="subtitle-box" onclick="toggleSimpleChat(true)">
         <div class="subtitle-text" id="simpleText">点击麦克风或输入文字开始对话</div>
-        <div class="subtitle-meta" id="simpleMeta">IDLE · 16kHz PCM</div>
+        <span class="swipe-hint-bar" aria-hidden="true"></span>
       </div>
+
+      <button type="button" class="visor-collapse-btn" onclick="toggleSimpleChat(false)">
+        展开大屏表情 ▾
+      </button>
     </div>
 
     <div class="simple-lower-panel">
       <section class="simple-chat-drawer" id="simpleChatDrawer">
-        <button type="button" class="chat-drawer-toggle" onclick="toggleSimpleChat()" aria-expanded="false" id="simpleChatToggle">
-          <span class="chat-drawer-title">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            对话记录
-            <span class="chat-count-badge" id="chatCount">0</span>
-          </span>
-          <span class="chat-drawer-preview" id="chatPreview">暂无对话</span>
-          <svg class="chat-drawer-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
-        </button>
         <div class="chat-drawer-body">
-          <div class="chat-drawer-toolbar" id="chatDrawerToolbar">
-            <button type="button" class="chat-clear-btn" id="chatClearBtn" onclick="clearChatHistory()">清空记录</button>
-          </div>
           <div class="wechat-list" id="wechatList">
             <div class="wx-empty">暂无对话记录</div>
           </div>
@@ -1835,7 +1653,7 @@
 
       <div class="simple-input-dock">
         <div class="simple-actions">
-          <button class="mic-btn" id="simpleMicBtn" onclick="toggleRecord()" aria-label="录音">
+          <button type="button" class="mic-btn" id="simpleMicBtn" onclick="toggleRecord()" aria-label="录音">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
@@ -1843,11 +1661,32 @@
               <line x1="12" y1="19" x2="12" y2="22" />
             </svg>
           </button>
+
+          <button type="button" class="mobile-tiny-kb" onclick="openChatAndFocus()" aria-label="文字输入" title="文字输入">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="2" />
+              <path d="M7 16h10" />
+            </svg>
+          </button>
         </div>
 
         <form class="simple-text-bar" onsubmit="submitSimpleText(event)">
-          <input type="text" id="simpleTextInput" placeholder="输入文字，回车发送..." autocomplete="off" />
-          <button type="submit" class="simple-send-btn">发送</button>
+          <input type="text" id="simpleTextInput" placeholder="输入文字，或点右侧说话..." autocomplete="off"
+            oninput="syncMobileDualBtn()" />
+          <button type="button" id="mobileDualBtn" class="mobile-dual-btn" onclick="handleMobileDualBtn()"
+            aria-label="语音或发送">
+            <svg id="dualMicIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+            </svg>
+            <svg id="dualSendIcon" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="19" x2="12" y2="5" />
+              <polyline points="5 12 12 5 19 12" />
+            </svg>
+          </button>
         </form>
       </div>
     </div>
@@ -1862,7 +1701,6 @@
     </div>
 
     <div class="grid">
-      <!-- /chat & /chat/text -->
       <section class="panel" id="chatPanel">
         <div class="panel-head">
           <span class="panel-title">1. 流式对话 · /chat & /chat/text</span>
@@ -1881,6 +1719,7 @@
             <input type="file" id="wavFile" accept=".wav,audio/wav" style="display:none" onchange="uploadWav(this)" />
           </label>
           <button class="btn btn-ghost" onclick="stopPlayback()">停止播放</button>
+          <button class="btn btn-ghost" onclick="clearChatHistory()">清空对话</button>
         </div>
 
         <form class="row" onsubmit="submitDebugText(event)">
@@ -1909,7 +1748,6 @@
         </p>
       </section>
 
-      <!-- /tts -->
       <section class="panel">
         <div class="panel-head">
           <span class="panel-title">2. 单句合成 · /tts</span>
@@ -1946,7 +1784,6 @@
       </section>
     </div>
 
-    <!-- 底部互斥 Tab 面板：运行日志 / 工具调用 -->
     <section class="panel">
       <div class="panel-head">
         <div class="tab-bar">
@@ -1982,6 +1819,55 @@
     const canvas = document.getElementById("waveCanvas");
     const ctx2d = canvas.getContext("2d");
 
+    // ================= iOS 软键盘 visualViewport 适配 =================
+    function syncViewportHeight() {
+      if (!window.visualViewport) return;
+      const vv = window.visualViewport;
+      if (document.body.classList.contains("mode-simple") && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        window.scrollTo(0, 0);
+      }
+      document.documentElement.style.setProperty("--vvh", `${Math.round(vv.height)}px`);
+      document.documentElement.style.setProperty("--vvt", `${Math.round(vv.offsetTop || 0)}px`);
+      const kbOpen = window.innerWidth <= 768 && (window.innerHeight - vv.height > 120);
+      document.body.classList.toggle("kb-active", kbOpen);
+      if (kbOpen && simpleChatDrawer.classList.contains("open")) {
+        requestAnimationFrame(() => {
+          wechatListEl.scrollTop = wechatListEl.scrollHeight;
+        });
+      }
+    }
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncViewportHeight);
+      window.visualViewport.addEventListener("scroll", syncViewportHeight);
+      syncViewportHeight();
+    }
+    const simpleTextInputEl = document.getElementById("simpleTextInput");
+    if (simpleTextInputEl) {
+      simpleTextInputEl.addEventListener("focus", () => {
+        [0, 60, 180, 340].forEach(ms => setTimeout(syncViewportHeight, ms));
+      });
+      simpleTextInputEl.addEventListener("blur", () => {
+        [60, 240].forEach(ms => setTimeout(syncViewportHeight, ms));
+      });
+    }
+
+    // ================= 像素眼区域上下滑动手势 =================
+    const simpleHeroEl = document.getElementById("simpleHero");
+    let touchStartX = 0, touchStartY = 0;
+    simpleHeroEl.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    simpleHeroEl.addEventListener("touchend", (e) => {
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dy) > 36 && Math.abs(dy) > Math.abs(dx)) {
+        toggleSimpleChat(dy < 0);
+      }
+    }, { passive: true });
+
     // ================= 模式切换与持久化 =================
     function setMode(mode) {
       document.body.classList.toggle("mode-simple", mode === "simple");
@@ -1990,16 +1876,24 @@
       document.getElementById("btnModeDebug").classList.toggle("active", mode === "debug");
       localStorage.setItem("esp32_ui_mode", mode);
       if (mode === "debug") setTimeout(resizeCanvas, 20);
+      else syncViewportHeight();
     }
 
     const urlMode = new URLSearchParams(location.search).get("mode");
     setMode(urlMode || localStorage.getItem("esp32_ui_mode") || "simple");
 
+    // ================= 运行日志（限制 250 行） =================
+    const MAX_LOG_LINES = 250;
+    const logLines = [];
     function log(msg) {
       const ts = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-      logEl.textContent += `[${ts}] ${msg}\n`;
+      logLines.push(`[${ts}] ${msg}`);
+      if (logLines.length > MAX_LOG_LINES) {
+        logLines.splice(0, logLines.length - MAX_LOG_LINES);
+      }
+      logEl.textContent = logLines.join("\n") + "\n";
     }
-    function clearLog() { logEl.textContent = ""; }
+    function clearLog() { logLines.length = 0; logEl.textContent = ""; }
     function copyLog() { navigator.clipboard?.writeText(logEl.textContent); log("日志已复制"); }
     function setTtsText(t) { document.getElementById("ttsText").value = t; }
 
@@ -2012,15 +1906,28 @@
         .replace(/'/g, "&#39;");
     }
 
-    function setAppState(state, label, subText, subMeta) {
+    const mobileStateLabels = {
+      idle: "IDLE",
+      listening: "RECORDING",
+      thinking: "THINKING",
+      tooling: "TOOL",
+      speaking: "SPEAKING"
+    };
+
+    function setAppState(state, label, subText) {
       document.body.dataset.state = state;
+      if (state === "idle") {
+        document.body.dataset.emotion = "normal";
+      }
+      const mTag = document.getElementById("mobileStateTag");
+      if (mTag) mTag.textContent = mobileStateLabels[state] || state.toUpperCase();
       if (label) document.getElementById("recStatus").textContent = label;
       if (subText !== undefined) document.getElementById("simpleText").textContent = subText;
-      if (subMeta !== undefined) document.getElementById("simpleMeta").textContent = subMeta;
     }
 
-    // ================= 极简模式微信风格对话列表 =================
+    // ================= 极简模式对话列表与双态按钮 =================
     const chatMessages = [];
+    const simpleViewEl = document.getElementById("simpleView");
     const simpleChatDrawer = document.getElementById("simpleChatDrawer");
     const wechatListEl = document.getElementById("wechatList");
 
@@ -2034,8 +1941,7 @@
         ? forceOpen
         : !simpleChatDrawer.classList.contains("open");
       simpleChatDrawer.classList.toggle("open", willOpen);
-      document.getElementById("simpleView").classList.toggle("chat-open", willOpen);
-      document.getElementById("simpleChatToggle").setAttribute("aria-expanded", String(willOpen));
+      simpleViewEl.classList.toggle("chat-open", willOpen);
       if (willOpen) {
         requestAnimationFrame(() => {
           wechatListEl.scrollTop = wechatListEl.scrollHeight;
@@ -2043,6 +1949,38 @@
         setTimeout(() => {
           wechatListEl.scrollTop = wechatListEl.scrollHeight;
         }, 300);
+      } else {
+        document.getElementById("simpleTextInput")?.blur();
+      }
+    }
+
+    function openChatAndFocus() {
+      toggleSimpleChat(true);
+      const input = document.getElementById("simpleTextInput");
+      if (input) {
+        try { input.focus({ preventScroll: true }); } catch { input.focus(); }
+      }
+      [0, 80, 240].forEach(ms => setTimeout(syncViewportHeight, ms));
+    }
+
+    function syncMobileDualBtn() {
+      const input = document.getElementById("simpleTextInput");
+      const btn = document.getElementById("mobileDualBtn");
+      const micIcon = document.getElementById("dualMicIcon");
+      const sendIcon = document.getElementById("dualSendIcon");
+      if (!input || !btn) return;
+      const hasText = input.value.trim().length > 0;
+      btn.classList.toggle("is-send", hasText);
+      micIcon.style.display = hasText ? "none" : "block";
+      sendIcon.style.display = hasText ? "block" : "none";
+    }
+
+    function handleMobileDualBtn() {
+      const input = document.getElementById("simpleTextInput");
+      if (input && input.value.trim().length > 0) {
+        submitSimpleText(new Event("submit"));
+      } else {
+        toggleRecord();
       }
     }
 
@@ -2080,20 +2018,10 @@
     }
 
     function renderChatList(autoScroll = true) {
-      const countEl = document.getElementById("chatCount");
-      const previewEl = document.getElementById("chatPreview");
-      const toolbarEl = document.getElementById("chatDrawerToolbar");
-      countEl.textContent = String(chatMessages.length);
-      toolbarEl.style.display = chatMessages.length > 0 ? "flex" : "none";
-
       if (chatMessages.length === 0) {
-        previewEl.textContent = "暂无对话";
         wechatListEl.innerHTML = `<div class="wx-empty">暂无对话记录</div>`;
         return;
       }
-
-      const last = chatMessages[chatMessages.length - 1];
-      previewEl.textContent = `${last.role === "user" ? "我" : "AI"}: ${last.text}`;
 
       const wasNearBottom = (wechatListEl.scrollHeight - wechatListEl.scrollTop - wechatListEl.clientHeight) < 48;
       let lastTimeMs = 0;
@@ -2110,7 +2038,6 @@
         if (m.role === "user") {
           htmlParts.push(`
             <div class="wx-row wx-user">
-              <div class="wx-avatar wx-avatar-user">我</div>
               <div class="wx-bubble wx-bubble-user">${safeText}</div>
             </div>
           `);
@@ -2118,7 +2045,6 @@
           const tagHtml = m.source === "herdr_alert" ? `<div class="wx-tag">Herdr 提醒</div>` : "";
           htmlParts.push(`
             <div class="wx-row wx-ai">
-              <div class="wx-avatar wx-avatar-ai" title="AI"><span></span><span></span></div>
               <div class="wx-bubble wx-bubble-ai">${tagHtml}${safeText}</div>
             </div>
           `);
@@ -2137,6 +2063,12 @@
         if (!resp.ok) return;
         const data = await resp.json();
         const items = data.items || [];
+        const now = Date.now();
+        const pendingLocal = chatMessages.filter(m =>
+          m.id == null &&
+          (now - (m.timestamp || 0)) < 30000 &&
+          !items.some(it => it.role === m.role && it.text === m.text && Math.abs((it.timestamp || 0) - (m.timestamp || 0)) < 30000)
+        );
         chatMessages.length = 0;
         for (const item of items) {
           chatMessages.push({
@@ -2148,6 +2080,9 @@
             ts: item.ts || "",
             timestamp: item.timestamp || 0,
           });
+        }
+        for (const m of pendingLocal) {
+          chatMessages.push(m);
         }
         renderChatList(true);
       } catch { }
@@ -2323,11 +2258,13 @@
       ctx2d.stroke();
     }
 
-    // ================= Web Audio 播放器（含 iOS 同步解锁） =================
+    // ================= Web Audio 播放器 =================
     let playCtx = null;
     let nextPlayTime = 0;
     let activeSources = [];
     let currentAbort = null;
+    let isStreamingAudio = false;
+    let hasReplyThisTurn = false;
 
     function setAudioSessionType(type) {
       try {
@@ -2355,6 +2292,7 @@
     }
 
     function stopPlayback(silent = false) {
+      isStreamingAudio = false;
       if (currentAbort) { currentAbort.abort(); currentAbort = null; }
       activeSources.forEach(s => { try { s.stop(); } catch { } });
       activeSources = [];
@@ -2362,11 +2300,12 @@
       waveLabel.textContent = "IDLE";
       drawIdleWave();
       if (!silent && !isRecording) {
-        setAppState("idle", "待机", "点击麦克风或输入文字开始对话", "IDLE · 16kHz PCM");
+        setAppState("idle", "待机", "点击麦克风或输入文字开始对话");
       }
     }
 
     function resetPlayer() {
+      isStreamingAudio = false;
       activeSources.forEach(s => { try { s.stop(); } catch { } });
       activeSources = [];
       unlockAudio();
@@ -2391,10 +2330,10 @@
       src.connect(playCtx.destination);
       src.onended = () => {
         activeSources = activeSources.filter(item => item !== src);
-        if (activeSources.length === 0 && !isRecording && document.body.dataset.state === "speaking") {
+        if (activeSources.length === 0 && !isRecording && !isStreamingAudio && document.body.dataset.state === "speaking") {
           waveLabel.textContent = "IDLE";
           drawIdleWave();
-          setAppState("idle", "待机", undefined, "IDLE · 继续说话或打字");
+          setAppState("idle", "待机");
         }
       };
 
@@ -2450,20 +2389,40 @@
       }
     }
 
-    // ================= 2. 录音与打断 =================
+    // ================= 2. 录音与打断（带防重入锁） =================
     let isRecording = false;
+    let isStartingRecording = false;
     let recStartAt = 0;
     let recCtx = null, mediaStream = null, recNode = null;
     let recChunks = [];
 
     function toggleRecord() {
       unlockAudio();
+      if (isStartingRecording) return;
       if (!isRecording) startRecording();
       else stopRecordingAndSend();
     }
 
+    async function cleanupRecordingResources() {
+      if (recNode) {
+        try { recNode.disconnect(); } catch { }
+        recNode.onaudioprocess = null;
+        recNode = null;
+      }
+      if (mediaStream) {
+        try { mediaStream.getTracks().forEach(t => t.stop()); } catch { }
+        mediaStream = null;
+      }
+      if (recCtx) {
+        try { await recCtx.close(); } catch { }
+        recCtx = null;
+      }
+      setAudioSessionType("playback");
+    }
+
     async function startRecording() {
-      if (isRecording) return;
+      if (isRecording || isStartingRecording) return;
+      isStartingRecording = true;
       const btn = document.getElementById("recBtn");
       try {
         if (activeSources.length > 0 || currentAbort) stopPlayback(true);
@@ -2497,15 +2456,18 @@
         btn.textContent = "停止并发送";
         btn.classList.add("recording");
         waveLabel.textContent = "RECORDING";
-        setAppState("listening", "录音中...", "正在聆听…", "RECORDING · 再次点击发送");
+        setAppState("listening", "录音中...", "正在聆听…");
         log(`开始录音 (${recCtx.sampleRate}Hz)`);
       } catch (e) {
-        setAudioSessionType("playback");
+        await cleanupRecordingResources();
+        recChunks = [];
         log(`无法打开麦克风: ${e.message}`);
         const msg = !window.isSecureContext
           ? "需要 HTTPS 安全连接才能使用麦克风"
           : "无法访问麦克风，请检查权限设置";
-        setAppState("idle", "麦克风不可用", msg, "ERROR");
+        setAppState("idle", "麦克风不可用", msg);
+      } finally {
+        isStartingRecording = false;
       }
     }
 
@@ -2517,32 +2479,31 @@
       btn.classList.remove("recording");
 
       const durationMs = performance.now() - recStartAt;
-      const srcRate = recCtx.sampleRate;
-      recNode.disconnect();
-      mediaStream.getTracks().forEach(t => t.stop());
-      await recCtx.close();
-      recCtx = null;
-      mediaStream = null;
-      recNode = null;
-      setAudioSessionType("playback");
-      unlockAudio();
+      const srcRate = recCtx ? recCtx.sampleRate : 16000;
+      const chunks = recChunks;
+      recChunks = [];
+      try {
+        await cleanupRecordingResources();
+      } finally {
+        unlockAudio();
+      }
 
-      if (durationMs < 200 || recChunks.length === 0) {
+      if (durationMs < 200 || chunks.length === 0) {
         waveLabel.textContent = "IDLE";
         drawIdleWave();
-        setAppState("idle", "待机", "说话时间太短，已忽略", "IDLE · 请按住说话");
+        setAppState("idle", "待机", "说话时间太短，已忽略");
         log(`录音过短 (${Math.round(durationMs)}ms)，已忽略`);
         return;
       }
 
       waveLabel.textContent = "UPLOADING";
-      setAppState("thinking", "思考中...", "正在思考…", "UPLOADING · 等待首包");
-      const wavBlob = encodeWav16k(recChunks, srcRate);
+      setAppState("thinking", "思考中...", "正在思考…");
+      const wavBlob = encodeWav16k(chunks, srcRate);
       log(`录音结束，16kHz WAV: ${(wavBlob.size / 1024).toFixed(1)}KB`);
       await sendChatWav(wavBlob);
     }
 
-    // 桌面端按住 Space 说话（输入框聚焦时自动忽略，失焦自动复位）
+    // 桌面端按住 Space 说话
     let spaceHeld = false;
     window.addEventListener("keydown", (e) => {
       if (e.code === "Space" && !e.repeat && !spaceHeld && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
@@ -2627,7 +2588,7 @@
       input.value = "";
     }
 
-    // ================= 3. 公共流式 PCM 响应处理（/chat 与 /chat/text 共用） =================
+    // ================= 3. 公共流式 PCM 响应处理 =================
     async function consumePcmStream(resp, tagName, fallbackUserText, t0) {
       const mAsr = document.getElementById("mAsr");
       const mEmotion = document.getElementById("mEmotion");
@@ -2644,12 +2605,12 @@
       mEmotion.className = "v " + (emotion === "happy" ? "ok" : emotion === "thinking" ? "warn" : "accent");
 
       if (!userText) {
-        setAppState("idle", "待机", "没听清，请再说一次", "ASR 为空");
+        setAppState("idle", "待机", "没听清，请再说一次");
         log(`${tagName} 识别为空，静默忽略`);
         return;
       }
 
-      setAppState("thinking", "生成语音中...", `“${userText}”`, `[${emotion}] 等待首包音频…`);
+      setAppState("thinking", "生成语音中...", hasReplyThisTurn ? undefined : `“${userText}”`);
       if (tagName === "/chat") {
         const hasRecentSame = chatMessages.some(
           m => m.role === "user" && m.text === userText && (Date.now() - (m.timestamp || 0)) < 5000
@@ -2663,47 +2624,64 @@
       const reader = resp.body.getReader();
       let totalBytes = 0;
       let firstAudio = false;
-      let leftover = null;
+      let pendingPcm = new Uint8Array(0);
+      const MIN_CHUNK_BYTES = 1280;
+      isStreamingAudio = true;
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value || value.byteLength === 0) continue;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || value.byteLength === 0) continue;
 
-        if (!firstAudio) {
-          firstAudio = true;
-          const ttfa = ((performance.now() - t0) / 1000).toFixed(2);
-          mTtfa.textContent = `${ttfa}s`;
-          setAppState("speaking", "播报中...", `“${userText}”`, `SPEAKING · TTFA ${ttfa}s · [${emotion}]`);
-          log(`${tagName} 首包音频到达 TTFA: ${ttfa}s`);
+          totalBytes += value.byteLength;
+          if (!firstAudio) {
+            firstAudio = true;
+            const ttfa = ((performance.now() - t0) / 1000).toFixed(2);
+            mTtfa.textContent = `${ttfa}s`;
+            document.body.dataset.emotion = emotion;
+            setAppState("speaking", "播报中...", hasReplyThisTurn ? undefined : `“${userText}”`);
+            log(`${tagName} 首包音频到达 TTFA: ${ttfa}s`);
+          } else if (document.body.dataset.state !== "speaking" && !isRecording) {
+            document.body.dataset.emotion = emotion;
+            setAppState("speaking", "播报中...");
+          }
+
+          const merged = new Uint8Array(pendingPcm.byteLength + value.byteLength);
+          merged.set(pendingPcm, 0);
+          merged.set(value, pendingPcm.byteLength);
+          pendingPcm = merged;
+
+          if ((activeSources.length === 0 && pendingPcm.byteLength >= 2) || pendingPcm.byteLength >= MIN_CHUNK_BYTES) {
+            const alignedLen = pendingPcm.byteLength - (pendingPcm.byteLength % 2);
+            if (alignedLen > 0) {
+              enqueuePcm16(pendingPcm.subarray(0, alignedLen));
+              pendingPcm = pendingPcm.slice(alignedLen);
+            }
+          }
         }
 
-        let chunk = value;
-        if (leftover) {
-          const merged = new Uint8Array(leftover.byteLength + chunk.byteLength);
-          merged.set(leftover, 0);
-          merged.set(chunk, leftover.byteLength);
-          chunk = merged;
-          leftover = null;
+        const tailAligned = pendingPcm.byteLength - (pendingPcm.byteLength % 2);
+        if (tailAligned > 0) {
+          enqueuePcm16(pendingPcm.subarray(0, tailAligned));
         }
-
-        if (chunk.byteLength % 2 !== 0) {
-          leftover = chunk.slice(chunk.byteLength - 1);
-          chunk = chunk.slice(0, chunk.byteLength - 1);
-        }
-
-        totalBytes += value.byteLength;
-        enqueuePcm16(chunk);
+      } finally {
+        isStreamingAudio = false;
       }
 
       const totalSec = ((performance.now() - t0) / 1000).toFixed(2);
       mTotal.textContent = `${totalSec}s / ${(totalBytes / 1024).toFixed(1)}KB`;
       log(`${tagName} 流式结束 | 总耗时: ${totalSec}s | 音频: ${totalBytes}B`);
-      if (!firstAudio) setAppState("idle", "待机");
+      if (!firstAudio || (activeSources.length === 0 && !isRecording)) {
+        waveLabel.textContent = "IDLE";
+        drawIdleWave();
+        setAppState("idle", "待机");
+      }
     }
 
     async function sendChatWav(wavBlob) {
       resetPlayer();
+      hasReplyThisTurn = false;
       currentAbort = new AbortController();
       const t0 = performance.now();
       document.getElementById("mAsr").textContent = "...";
@@ -2725,7 +2703,7 @@
           log("/chat 请求已打断");
         } else {
           log(`/chat 失败: ${e.message}`);
-          setAppState("idle", "待机", "请求失败，请检查服务端连接", "ERROR");
+          setAppState("idle", "待机", "请求失败，请检查服务端连接");
         }
       } finally {
         currentAbort = null;
@@ -2739,7 +2717,10 @@
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
-      input.blur();
+      syncMobileDualBtn();
+      if (!simpleViewEl.classList.contains("chat-open")) {
+        input.blur();
+      }
       sendChatText(text);
     }
 
@@ -2756,6 +2737,7 @@
       unlockAudio();
       if (activeSources.length > 0 || currentAbort) stopPlayback(true);
       resetPlayer();
+      hasReplyThisTurn = false;
       currentAbort = new AbortController();
       const t0 = performance.now();
 
@@ -2763,7 +2745,7 @@
       document.getElementById("mEmotion").textContent = "...";
       document.getElementById("mTtfa").textContent = "...";
       document.getElementById("mTotal").textContent = "...";
-      setAppState("thinking", "思考中...", `“${text}”`, "TEXT · 等待首包");
+      setAppState("thinking", "思考中...", `“${text}”`);
       upsertChatMessage({ role: "user", text });
       log(`/chat/text 发送: 「${text}」`);
 
@@ -2781,16 +2763,17 @@
           log("/chat/text 请求已打断");
         } else {
           log(`/chat/text 失败: ${e.message}`);
-          setAppState("idle", "待机", "请求失败，请检查服务端连接", "ERROR");
+          setAppState("idle", "待机", "请求失败，请检查服务端连接");
         }
       } finally {
         currentAbort = null;
       }
     }
 
-    // ================= 5. SSE 实时事件（支持修改 API 地址自动重连） =================
+    // ================= 5. SSE 实时事件 =================
     let herdrEs = null;
     let sseReconnectTimer = null;
+    let sseWasDisconnected = false;
 
     async function speakAlert(text, emotion) {
       if (isRecording) return;
@@ -2800,13 +2783,13 @@
         try { await playCtx.resume(); } catch { }
       }
       if (!playCtx || playCtx.state !== "running") {
-        setAppState("idle", "主动提醒", text, `HERDR ALERT · [${emotion}]（点击解锁语音）`);
+        setAppState("idle", "主动提醒", text);
         log(`[Herdr] 收到提醒（音频未解锁，仅显示字幕）: ${text}`);
         return;
       }
 
       try {
-        setAppState("thinking", "合成提醒中...", text, `HERDR ALERT · [${emotion}]`);
+        setAppState("thinking", "合成提醒中...", text);
         const resp = await fetch(`${getApiBase()}/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -2820,7 +2803,7 @@
         if (isRecording) return;
         resetPlayer();
         if (enqueuePcm16(buf)) {
-          setAppState("speaking", "主动提醒", text, `HERDR ALERT · [${emotion}]`);
+          setAppState("speaking", "主动提醒", text);
         } else {
           setAppState("idle", "待机");
         }
@@ -2837,6 +2820,15 @@
       const url = `${getApiBase()}/events`;
       const es = new EventSource(url);
       herdrEs = es;
+
+      es.onopen = () => {
+        if (herdrEs !== es) return;
+        if (sseWasDisconnected) {
+          sseWasDisconnected = false;
+          fetchChatHistory();
+          fetchToolHistory();
+        }
+      };
 
       es.onmessage = (e) => {
         try {
@@ -2859,6 +2851,7 @@
             chatMessages.length = 0;
             renderChatList(false);
           } else if (ev.type === "llm_reply") {
+            hasReplyThisTurn = true;
             log(`[LLM 回复] [${ev.emotion}] ${ev.text}`);
             upsertChatMessage({
               id: ev.id,
@@ -2877,22 +2870,12 @@
             if (ev.phase === "start") {
               log(`[Tool] Step ${ev.step} 调用 ${ev.name}(${JSON.stringify(ev.args || {})})`);
               if (!isRecording) {
-                setAppState(
-                  "tooling",
-                  `调用 ${ev.name}...`,
-                  `正在执行 ${ev.name}…`,
-                  `TOOL · STEP ${ev.step} · RUNNING`
-                );
+                setAppState("tooling", `调用 ${ev.name}...`, `正在执行 ${ev.name}…`);
               }
             } else if (ev.phase === "end") {
               log(`[Tool] Step ${ev.step} 完成 ${ev.name} (${ev.elapsed_ms}ms, ${ev.result_len}B)`);
               if (!isRecording && document.body.dataset.state === "tooling") {
-                setAppState(
-                  "thinking",
-                  "整理结果中...",
-                  "已获取结果，正在组织回复…",
-                  `TOOL DONE · ${ev.elapsed_ms}ms`
-                );
+                setAppState("thinking", "整理结果中...", "已获取结果，正在组织回复…");
               }
             }
           }
@@ -2901,6 +2884,7 @@
 
       es.onerror = () => {
         if (herdrEs !== es) return;
+        sseWasDisconnected = true;
         es.close();
         herdrEs = null;
         sseReconnectTimer = setTimeout(connectHerdrEvents, 3000);

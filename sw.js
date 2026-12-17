@@ -1,7 +1,6 @@
-const CACHE_NAME = "esp32-voice-v2";
+const CACHE_NAME = "esp32-voice-v4";
 const SHELL_ASSETS = [
     "/",
-    "/index.html",
     "/manifest.json",
     "/icon.svg",
     "/icon-180.png",
