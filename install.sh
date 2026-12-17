@@ -7,7 +7,7 @@ source venv/bin/activate
 
 mkdir -p ./models && cd ./models
 # 3. 安装 Python 依赖
-pip install sherpa-onnx edge-tts numpy requests
+pip install sherpa-onnx edge-tts numpy requests pywebpush
 
 # 4. 下载本地 ASR 模型（Paraformer-zh int8）
 wget https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2

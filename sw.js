@@ -1,4 +1,4 @@
-const CACHE_NAME = "esp32-voice-v7";
+const CACHE_NAME = "esp32-voice-v8";
 const SHELL_ASSETS = [
     "/",
     "/manifest.json",
@@ -25,12 +25,13 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
     const url = new URL(e.request.url);
 
-    // 放行跨域请求、非 GET 请求，以及 SSE / 调试 / 对话接口，避免干扰流式传输
+    // 放行跨域请求、非 GET 请求，以及 SSE / 调试 / 推送 / 对话接口，避免干扰流式传输
     if (
         url.origin !== self.location.origin ||
         e.request.method !== "GET" ||
         url.pathname.startsWith("/events") ||
         url.pathname.startsWith("/debug/") ||
+        url.pathname.startsWith("/push/") ||
         url.pathname.startsWith("/chat/")
     ) {
         return;
@@ -47,5 +48,56 @@ self.addEventListener("fetch", (e) => {
             return resp;
         })
         .catch(() => caches.match(e.request, { ignoreSearch: true }))
+    );
+});
+
+self.addEventListener("push", (e) => {
+    let payload = {};
+    try {
+        payload = e.data ? e.data.json() : {};
+    } catch {
+        payload = { body: e.data ? e.data.text() : "来自 C137-RM100 的 Herdr 提醒" };
+    }
+
+    const title = payload.title || "C137-RM100";
+    const options = {
+        body: payload.body || "",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: payload.tag || "c137-rm100-alert",
+        renotify: true,
+        requireInteraction: Boolean(payload.requireInteraction),
+        data: {
+            url: payload.url || "/?mode=simple",
+            pane_id: payload.pane_id || "",
+            alertKind: payload.alertKind || "",
+        },
+    };
+
+    e.waitUntil(
+        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+            if (payload.skipIfFocused && windowClients.some((c) => c.visibilityState === "visible")) {
+                return undefined;
+            }
+            return self.registration.showNotification(title, options);
+        })
+    );
+});
+
+self.addEventListener("notificationclick", (e) => {
+    e.notification.close();
+    const targetUrl = (e.notification.data && e.notification.data.url) || "/?mode=simple";
+    e.waitUntil(
+        self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+            for (const client of windowClients) {
+                if (client.url.startsWith(self.location.origin) && "focus" in client) {
+                    return client.focus();
+                }
+            }
+            if (self.clients.openWindow) {
+                return self.clients.openWindow(targetUrl);
+            }
+            return undefined;
+        })
     );
 });

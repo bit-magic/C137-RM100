@@ -44,6 +44,7 @@ def load_env_file(env_path: str):
 load_env_file(os.path.join(BASE_DIR, ".env"))
 
 import herdr_bridge
+import webpush_store
 from agent import VoiceAgent
 
 # ================= 1. 基础配置 =================
@@ -193,11 +194,13 @@ def herdr_monitor_loop():
                         print(f"[Herdr Alert] {text} ({pid})")
                         entry = append_chat_history("assistant", text, emotion="thinking", source="herdr_alert")
                         broadcast_sse({"type": "herdr_alert", "emotion": "thinking", "text": text, "pane_id": pid, **entry})
+                        webpush_store.dispatch_herdr_alert_async("blocked", text, "thinking", pid)
                     elif prev == "working" and status in ("done", "idle"):
                         text = f"{a['workspace']} 的 {a['agent']} 已经跑完了。"
                         print(f"[Herdr Alert] {text} ({pid})")
                         entry = append_chat_history("assistant", text, emotion="happy", source="herdr_alert")
                         broadcast_sse({"type": "herdr_alert", "emotion": "happy", "text": text, "pane_id": pid, **entry})
+                        webpush_store.dispatch_herdr_alert_async("done", text, "happy", pid)
 
                 last_states[pid] = status
 
@@ -462,13 +465,11 @@ class RobotServerHandler(BaseHTTPRequestHandler):
         if path == "/chat/history":
             with chat_history_lock:
                 items = list(chat_history)
-            body = json.dumps({"items": items}, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_cors_headers()
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.send_json(200, {"items": items})
+            return
+
+        if path == "/push/config":
+            self.send_json(200, webpush_store.get_config())
             return
 
         if path == "/events":
@@ -521,12 +522,17 @@ class RobotServerHandler(BaseHTTPRequestHandler):
 
         self.send_json_error(404, "not found")
 
-    def send_json_error(self, code: int, msg: str):
+    def send_json(self, code: int, payload: dict):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(json.dumps({"error": msg}, ensure_ascii=False).encode("utf-8"))
+        self.wfile.write(body)
+
+    def send_json_error(self, code: int, msg: str):
+        self.send_json(code, {"error": msg})
 
     def send_empty_ok(self):
         self.send_response(200)
@@ -689,6 +695,43 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                 self.send_json_error(500, str(e))
             return
 
+        if path == "/push/subscribe":
+            try:
+                data = json.loads(raw_body.decode("utf-8") or "{}")
+                sub = data.get("subscription") if isinstance(data.get("subscription"), dict) else data
+                cnt = webpush_store.save_subscription(
+                    sub,
+                    notify_types=data.get("notify_types", "all"),
+                    skip_if_focused=data.get("skip_if_focused", True),
+                )
+                self.send_json(200, {"ok": True, "subscriptionCount": cnt})
+            except ValueError as e:
+                self.send_json_error(400, str(e))
+            except Exception as e:
+                self.send_json_error(500, str(e))
+            return
+
+        if path == "/push/unsubscribe":
+            try:
+                data = json.loads(raw_body.decode("utf-8") or "{}")
+                cnt = webpush_store.remove_subscription(data.get("endpoint", ""))
+                self.send_json(200, {"ok": True, "subscriptionCount": cnt})
+            except Exception as e:
+                self.send_json_error(500, str(e))
+            return
+
+        if path == "/push/test":
+            try:
+                data = json.loads(raw_body.decode("utf-8") or "{}")
+                result = webpush_store.send_test_push(
+                    endpoint=data.get("endpoint", ""),
+                    body=data.get("body", ""),
+                )
+                self.send_json(200 if result.get("ok") else 400, result)
+            except Exception as e:
+                self.send_json_error(500, str(e))
+            return
+
         if path == "/chat/clear":
             with chat_history_lock:
                 chat_history.clear()
@@ -734,6 +777,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     init_models()
+    webpush_store.init_webpush()
     if HERDR_ENABLED:
         threading.Thread(target=herdr_monitor_loop, daemon=True).start()
         print("[Herdr] 后台状态监控已启动 (2.5s 轮询)")

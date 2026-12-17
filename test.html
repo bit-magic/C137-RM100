@@ -195,6 +195,7 @@
     }
 
     .mobile-mode-btn,
+    .simple-top-actions,
     .mobile-status-pill {
       display: none;
     }
@@ -242,10 +243,18 @@
       background: var(--accent);
     }
 
+    body.mode-simple .simple-top-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      pointer-events: auto;
+    }
+
     body.mode-simple .mobile-mode-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      position: relative;
       width: 36px;
       height: 36px;
       border-radius: 50%;
@@ -255,6 +264,25 @@
       pointer-events: auto;
       cursor: pointer;
       transition: color 0.2s ease, background 0.2s ease, transform 0.12s;
+    }
+
+    body.mode-simple .mobile-push-btn.is-on {
+      color: rgba(52, 211, 153, 0.85);
+    }
+
+    body.mode-simple .mobile-push-btn.is-warn {
+      color: rgba(251, 191, 36, 0.65);
+    }
+
+    body.mode-simple .mobile-push-btn.is-on::after {
+      content: "";
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--ok);
     }
 
     body.mode-simple .mobile-mode-btn:hover,
@@ -1482,6 +1510,118 @@
       color: var(--warn);
     }
 
+    .tag.ok {
+      color: var(--ok);
+      border-color: rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.1);
+    }
+
+    .tag.warn {
+      color: var(--warn);
+      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.1);
+    }
+
+    .push-panel {
+      margin-bottom: 14px;
+    }
+
+    .push-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .switch-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      background: #1f2937;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .switch-slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 2px;
+      top: 2px;
+      background: #e2e8f0;
+      border-radius: 50%;
+      transition: transform 0.2s var(--ease);
+    }
+
+    .switch input:checked + .switch-slider {
+      background: rgba(52, 211, 153, 0.28);
+      border-color: var(--ok);
+    }
+
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(18px);
+      background: var(--ok);
+    }
+
+    .switch input:disabled + .switch-slider {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .push-opts {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .push-opt-item,
+    .push-check-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .push-opt-item select {
+      min-width: 180px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+    }
+
+    .push-check-item input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+    }
+
     .tab-bar {
       display: inline-flex;
       background: #06090f;
@@ -1706,21 +1846,31 @@
       <span class="m-dot"></span>
       <span id="mobileStateTag">IDLE</span>
     </div>
-    <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台"
-      title="调试台">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-        stroke-linecap="round" stroke-linejoin="round">
-        <line x1="4" y1="21" x2="4" y2="14" />
-        <line x1="4" y1="10" x2="4" y2="3" />
-        <line x1="12" y1="21" x2="12" y2="12" />
-        <line x1="12" y1="8" x2="12" y2="3" />
-        <line x1="20" y1="21" x2="20" y2="16" />
-        <line x1="20" y1="12" x2="20" y2="3" />
-        <line x1="1" y1="14" x2="7" y2="14" />
-        <line x1="9" y1="8" x2="15" y2="8" />
-        <line x1="17" y1="16" x2="23" y2="16" />
-      </svg>
-    </button>
+    <div class="simple-top-actions">
+      <button type="button" id="mobilePushBtn" class="mobile-mode-btn mobile-push-btn" onclick="quickTogglePush()"
+        aria-label="后台推送通知" title="开启后台推送通知">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+      </button>
+      <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台"
+        title="调试台">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
+        </svg>
+      </button>
+    </div>
   </header>
 
   <!-- 视图 1：极简对话模式 -->
@@ -1953,6 +2103,43 @@
         </div>
       </section>
     </div>
+
+    <section class="panel push-panel">
+      <div class="panel-head">
+        <span class="panel-title">3. 浏览器推送通知管理 · Web Push (VAPID)</span>
+        <span class="tag" id="pushStatusTag">检测中...</span>
+      </div>
+
+      <div class="push-row">
+        <label class="switch-row">
+          <span class="switch">
+            <input type="checkbox" id="pushToggle" onchange="handlePushToggle(this.checked)" />
+            <span class="switch-slider"></span>
+          </span>
+          <span>开启 Herdr 浏览器推送通知（支持后台 / 锁屏提醒）</span>
+        </label>
+        <div class="row">
+          <button type="button" id="pushTestBtn" class="btn btn-ghost btn-sm" onclick="sendPushTest()" disabled>发送测试推送</button>
+          <button type="button" id="pushSyncBtn" class="btn btn-ghost btn-sm" onclick="syncPushSubscription(true)" disabled>重建订阅</button>
+        </div>
+      </div>
+
+      <div class="push-opts">
+        <label class="push-opt-item">
+          <span>提醒范围</span>
+          <select id="pushTypesSelect" onchange="handlePushPrefChange()">
+            <option value="all">全部提醒（卡住 + 完成）</option>
+            <option value="blocked">仅卡住需确认（blocked）</option>
+          </select>
+        </label>
+        <label class="push-check-item">
+          <input type="checkbox" id="pushSkipFocused" checked onchange="handlePushPrefChange()" />
+          <span>页面在前台可见时不重复弹系统通知</span>
+        </label>
+      </div>
+
+      <p class="hint" id="pushHintText">开启后将请求浏览器通知权限并向服务端注册 Web Push 订阅。</p>
+    </section>
 
     <section class="panel">
       <div class="panel-head">
@@ -3105,7 +3292,14 @@
               ts: ev.ts,
               timestamp: ev.timestamp,
             });
-            speakAlert(ev.text, ev.emotion);
+            if (!isRecording) {
+              speakAlert(ev.text, ev.emotion);
+            } else {
+              log(`[Herdr 推送] 当前正在录音，跳过自动播报以免打断`);
+            }
+            if (!activePushEndpoint && localStorage.getItem("c137_push_enabled") === "1") {
+              showLocalFallbackNotification(ev);
+            }
           } else if (ev.type === "chat_message") {
             upsertChatMessage(ev);
           } else if (ev.type === "chat_cleared") {
@@ -3173,11 +3367,344 @@
         fetchChatHistory();
       }
     });
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch((err) => {
-        log(`SW 注册失败: ${err.message}`);
-      });
+    // ================= Web Push 通知管理 =================
+    const PUSH_KEY_ENABLED = "c137_push_enabled";
+    const PUSH_KEY_TYPES = "c137_push_types";
+    const PUSH_KEY_SKIP_FOCUSED = "c137_push_skip_focused";
+    let swRegistrationPromise = null;
+    let activePushEndpoint = "";
+    let cachedVapidPublicKey = "";
+    let pushBusy = false;
+
+    function getServiceWorkerReg() {
+      if (!("serviceWorker" in navigator)) return Promise.resolve(null);
+      if (!swRegistrationPromise) {
+        swRegistrationPromise = navigator.serviceWorker.register("/sw.js")
+          .then(() => navigator.serviceWorker.ready)
+          .catch((err) => {
+            log(`SW 注册失败: ${err.message}`);
+            return null;
+          });
+      }
+      return swRegistrationPromise;
     }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const rawData = atob(base64);
+      const output = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; i++) {
+        output[i] = rawData.charCodeAt(i);
+      }
+      return output;
+    }
+
+    function getPushPrefs() {
+      const typesEl = document.getElementById("pushTypesSelect");
+      const skipEl = document.getElementById("pushSkipFocused");
+      return {
+        notify_types: typesEl ? typesEl.value : (localStorage.getItem(PUSH_KEY_TYPES) || "all"),
+        skip_if_focused: skipEl ? skipEl.checked : (localStorage.getItem(PUSH_KEY_SKIP_FOCUSED) !== "0"),
+      };
+    }
+
+    function setPushUiState(badgeText, badgeKind, hintText, isSubscribed, toggleDisabled = false) {
+      const tag = document.getElementById("pushStatusTag");
+      const toggle = document.getElementById("pushToggle");
+      const testBtn = document.getElementById("pushTestBtn");
+      const syncBtn = document.getElementById("pushSyncBtn");
+      const hint = document.getElementById("pushHintText");
+      if (tag) {
+        tag.textContent = badgeText;
+        tag.className = "tag" + (badgeKind ? " " + badgeKind : "");
+      }
+      if (toggle) {
+        toggle.checked = Boolean(isSubscribed);
+        toggle.disabled = Boolean(toggleDisabled);
+      }
+      if (testBtn) testBtn.disabled = !isSubscribed;
+      if (syncBtn) syncBtn.disabled = !isSubscribed;
+      if (hint && hintText !== undefined) hint.textContent = hintText;
+      const bellBtn = document.getElementById("mobilePushBtn");
+      if (bellBtn) {
+        bellBtn.classList.toggle("is-on", Boolean(isSubscribed));
+        bellBtn.classList.toggle("is-warn", !isSubscribed && badgeKind === "warn");
+        bellBtn.title = isSubscribed ? "后台推送已开启（点击关闭）" : (hintText || "开启后台推送通知");
+      }
+    }
+
+    async function quickTogglePush() {
+      const wantEnable = !activePushEndpoint;
+      await handlePushToggle(wantEnable);
+      const hint = document.getElementById("pushHintText")?.textContent || "";
+      const simpleTextEl = document.getElementById("simpleText");
+      if (simpleTextEl && document.body.dataset.state === "idle") {
+        simpleTextEl.textContent = activePushEndpoint
+          ? "已开启后台推送通知"
+          : (hint || "已关闭后台推送通知");
+      }
+    }
+
+    function isIosBrowserTab() {
+      const ua = navigator.userAgent || "";
+      const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isStandalone = window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+      return isIos && !isStandalone;
+    }
+
+    async function fetchPushServerConfig() {
+      const resp = await fetch(`${getApiBase()}/push/config`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp.json();
+    }
+
+    async function postSubscriptionToServer(sub) {
+      const prefs = getPushPrefs();
+      const resp = await fetch(`${getApiBase()}/push/subscribe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subscription: sub.toJSON ? sub.toJSON() : sub,
+          notify_types: prefs.notify_types,
+          skip_if_focused: prefs.skip_if_focused,
+        }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${await resp.text()}`);
+      return resp.json();
+    }
+
+    async function subscribeBrowserPush(forceResubscribe = false) {
+      const reg = await getServiceWorkerReg();
+      if (!reg || !reg.pushManager) {
+        throw new Error("当前浏览器不支持 PushManager / Service Worker");
+      }
+      const cfg = await fetchPushServerConfig();
+      if (!cfg.available || !cfg.publicKey) {
+        throw new Error("服务端未启用 pywebpush 或缺少 VAPID 公钥");
+      }
+      cachedVapidPublicKey = cfg.publicKey;
+
+      let sub = await reg.pushManager.getSubscription();
+      if (forceResubscribe && sub) {
+        await fetch(`${getApiBase()}/push/unsubscribe`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        }).catch(() => { });
+        await sub.unsubscribe().catch(() => { });
+        sub = null;
+      }
+
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(cachedVapidPublicKey),
+        });
+      }
+
+      await postSubscriptionToServer(sub);
+      activePushEndpoint = sub.endpoint;
+      localStorage.setItem(PUSH_KEY_ENABLED, "1");
+      setPushUiState("已订阅推送", "ok", "已开启 Web Push：Herdr 卡住或完成时，后台与锁屏均可收到通知。", true, false);
+      log(`[WebPush] 订阅已同步 (${activePushEndpoint.slice(0, 48)}...)`);
+    }
+
+    async function unsubscribeBrowserPush() {
+      const reg = await getServiceWorkerReg();
+      const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+      const endpoint = sub?.endpoint || activePushEndpoint;
+      if (endpoint) {
+        await fetch(`${getApiBase()}/push/unsubscribe`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint }),
+        }).catch(() => { });
+      }
+      if (sub) {
+        await sub.unsubscribe().catch(() => { });
+      }
+      activePushEndpoint = "";
+      localStorage.setItem(PUSH_KEY_ENABLED, "0");
+      setPushUiState("已关闭", "", "已关闭浏览器推送通知，仅保留页面内聊天记录与语音提醒。", false, false);
+      log("[WebPush] 已退订浏览器推送通知");
+    }
+
+    async function handlePushToggle(wantEnable) {
+      if (pushBusy) return;
+      pushBusy = true;
+      const toggle = document.getElementById("pushToggle");
+      if (toggle) toggle.disabled = true;
+
+      try {
+        if (!wantEnable) {
+          await unsubscribeBrowserPush();
+          return;
+        }
+        if (!window.isSecureContext) {
+          throw new Error("需要 HTTPS 安全连接（或 localhost）才能开启通知");
+        }
+        if (isIosBrowserTab()) {
+          throw new Error("iOS 需在 Safari 点分享 →「添加到主屏幕」后从桌面图标打开");
+        }
+        if (!("Notification" in window) || !("PushManager" in window)) {
+          throw new Error("当前浏览器不支持 Notification / PushManager");
+        }
+        let perm = Notification.permission;
+        if (perm === "default") {
+          perm = await Notification.requestPermission();
+        }
+        if (perm !== "granted") {
+          localStorage.setItem(PUSH_KEY_ENABLED, "0");
+          setPushUiState("权限已拒绝", "warn", "浏览器未授予通知权限，请在地址栏站点设置中允许通知后重试。", false, false);
+          return;
+        }
+        await subscribeBrowserPush(false);
+      } catch (e) {
+        localStorage.setItem(PUSH_KEY_ENABLED, "0");
+        setPushUiState("开启失败", "warn", e.message, false, false);
+        log(`[WebPush] 开启失败: ${e.message}`);
+      } finally {
+        pushBusy = false;
+        const t = document.getElementById("pushToggle");
+        if (t && !t.disabled && activePushEndpoint) t.checked = true;
+      }
+    }
+
+    async function syncPushSubscription(forceResubscribe = false) {
+      if (pushBusy) return;
+      pushBusy = true;
+      try {
+        await subscribeBrowserPush(forceResubscribe);
+      } catch (e) {
+        setPushUiState("同步失败", "warn", e.message, Boolean(activePushEndpoint), false);
+        log(`[WebPush] 重建订阅失败: ${e.message}`);
+      } finally {
+        pushBusy = false;
+      }
+    }
+
+    async function handlePushPrefChange() {
+      const typesEl = document.getElementById("pushTypesSelect");
+      const skipEl = document.getElementById("pushSkipFocused");
+      if (typesEl) localStorage.setItem(PUSH_KEY_TYPES, typesEl.value);
+      if (skipEl) localStorage.setItem(PUSH_KEY_SKIP_FOCUSED, skipEl.checked ? "1" : "0");
+      if (!activePushEndpoint) return;
+      try {
+        const reg = await getServiceWorkerReg();
+        const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+        if (sub) {
+          await postSubscriptionToServer(sub);
+          log("[WebPush] 通知偏好已同步到服务端");
+        }
+      } catch (e) {
+        log(`[WebPush] 同步通知偏好失败: ${e.message}`);
+      }
+    }
+
+    async function sendPushTest() {
+      const btn = document.getElementById("pushTestBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const resp = await fetch(`${getApiBase()}/push/test`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: activePushEndpoint }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          const reason = (data.errors && data.errors.join("; ")) || data.error || `HTTP ${resp.status}`;
+          throw new Error(reason);
+        }
+        setPushUiState("已订阅推送", "ok", `测试推送已投递 (sent=${data.sent})，请留意系统通知横幅。`, true, false);
+        log(`[WebPush] 测试推送发送成功 (sent=${data.sent})`);
+      } catch (e) {
+        setPushUiState("推送异常", "warn", `测试推送失败：${e.message}`, Boolean(activePushEndpoint), false);
+        log(`[WebPush] 测试推送失败: ${e.message}`);
+      } finally {
+        if (btn) btn.disabled = !activePushEndpoint;
+      }
+    }
+
+    async function showLocalFallbackNotification(ev) {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const prefs = getPushPrefs();
+      const isBlocked = ev.emotion === "thinking";
+      if (prefs.notify_types === "blocked" && !isBlocked) return;
+      if (prefs.skip_if_focused && document.visibilityState === "visible") return;
+      const title = isBlocked ? "C137-RM100 · 需要确认" : "C137-RM100 · 任务完成";
+      const opts = {
+        body: ev.text || "",
+        icon: "/icon-192.png",
+        tag: `herdr-alert-${ev.pane_id || ev.id || "global"}`,
+        requireInteraction: isBlocked,
+      };
+      try {
+        const reg = await getServiceWorkerReg();
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, opts);
+          return;
+        }
+        new Notification(title, opts);
+      } catch { }
+    }
+
+    async function initPushUi() {
+      const typesEl = document.getElementById("pushTypesSelect");
+      const skipEl = document.getElementById("pushSkipFocused");
+      if (typesEl) typesEl.value = localStorage.getItem(PUSH_KEY_TYPES) || "all";
+      if (skipEl) skipEl.checked = localStorage.getItem(PUSH_KEY_SKIP_FOCUSED) !== "0";
+
+      if (!window.isSecureContext) {
+        setPushUiState("需 HTTPS", "warn", "当前非 HTTPS 安全连接，请配置 SSL_CERT / SSL_KEY 后通过 https:// 访问以开启通知。", false, true);
+        return;
+      }
+      if (isIosBrowserTab()) {
+        setPushUiState("需安装 PWA", "warn", "iOS 请先在 Safari 点分享 →「添加到主屏幕」后从桌面图标打开，再开启 Web Push。", false, true);
+        return;
+      }
+      if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+        setPushUiState("不支持", "warn", "当前浏览器不支持 Service Worker / Web Push API。", false, true);
+        return;
+      }
+
+      try {
+        const cfg = await fetchPushServerConfig();
+        if (!cfg.available || !cfg.publicKey) {
+          setPushUiState("后端未就绪", "warn", "服务端未安装 pywebpush 或缺少 VAPID 公钥。", false, true);
+          return;
+        }
+        cachedVapidPublicKey = cfg.publicKey;
+      } catch (e) {
+        setPushUiState("连接失败", "warn", `无法获取推送配置：${e.message}`, false, false);
+        return;
+      }
+
+      const reg = await getServiceWorkerReg();
+      const sub = reg?.pushManager ? await reg.pushManager.getSubscription() : null;
+      if (Notification.permission === "denied") {
+        activePushEndpoint = "";
+        localStorage.setItem(PUSH_KEY_ENABLED, "0");
+        setPushUiState("权限被拒", "warn", "浏览器已屏蔽通知权限，请在地址栏站点设置中允许后重新开启。", false, false);
+        return;
+      }
+
+      if (sub && Notification.permission === "granted" && localStorage.getItem(PUSH_KEY_ENABLED) !== "0") {
+        activePushEndpoint = sub.endpoint;
+        localStorage.setItem(PUSH_KEY_ENABLED, "1");
+        setPushUiState("已订阅推送", "ok", "已开启 Web Push：Herdr 卡住或完成时，后台与锁屏均可收到通知。", true, false);
+        postSubscriptionToServer(sub).catch(() => { });
+      } else if (localStorage.getItem(PUSH_KEY_ENABLED) === "1" && Notification.permission === "granted") {
+        subscribeBrowserPush(false).catch(() => {
+          setPushUiState("未订阅", "warn", "订阅同步失败，请重新打开开关。", false, false);
+        });
+      } else {
+        activePushEndpoint = "";
+        setPushUiState("未开启", "", "开启后将在后台 / 锁屏状态通过浏览器系统通知提醒 Herdr 状态变化。", false, false);
+      }
+    }
+
+    initPushUi();
   </script>
 </body>
 

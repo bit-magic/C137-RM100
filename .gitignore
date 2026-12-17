@@ -2,6 +2,8 @@ HELP.md
 target/
 models/
 venv/
+data/
+__pycache__/
 .vscode/
 # Local backend configuration and secrets
 /.env
