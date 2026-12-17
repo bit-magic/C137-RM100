@@ -3,8 +3,17 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ESP32 语音助手</title>
+  <meta name="theme-color" content="#090c12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="语音助手" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
   <style>
     :root {
       --bg: #090c12;
@@ -19,6 +28,7 @@
       --ok: #34d399;
       --warn: #fbbf24;
       --danger: #f87171;
+      --tool: #a78bfa;
       --radius: 10px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -46,6 +56,14 @@
       overflow: hidden;
     }
 
+    @media (min-width: 769px) and (max-height: 580px) {
+      body.mode-simple {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+      }
+    }
+
     body.mode-simple #debugView {
       display: none;
     }
@@ -60,11 +78,12 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      padding: 12px 16px;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 12px calc(16px + env(safe-area-inset-left, 0px));
       max-width: 960px;
       width: 100%;
       margin: 0 auto;
       z-index: 10;
+      flex-shrink: 0;
     }
 
     .brand {
@@ -98,6 +117,11 @@
       box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.22);
     }
 
+    [data-state="tooling"] .status-dot {
+      background: var(--tool);
+      box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.28);
+    }
+
     [data-state="speaking"] .status-dot {
       background: var(--accent);
       box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
@@ -129,19 +153,63 @@
       font-weight: 500;
     }
 
+    .mobile-mode-btn {
+      display: none;
+    }
+
     /* ================= 极简对话视图（复古像素眼） ================= */
     #simpleView {
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 26px;
-      padding: 16px 20px 32px;
+      justify-content: flex-start;
+      gap: 18px;
+      padding: 10px calc(20px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
       user-select: none;
+      overflow-y: auto;
+    }
+
+    #simpleView.chat-open {
+      gap: 14px;
+      overflow-y: hidden;
+    }
+
+    .simple-hero {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      flex-shrink: 0;
+    }
+
+    #simpleView.chat-open .simple-hero {
+      margin-top: 0;
+    }
+
+    @media (min-width: 769px) and (max-height: 580px) {
+      #simpleView,
+      #simpleView.chat-open {
+        gap: 12px;
+        padding-top: 8px;
+        overflow-y: auto;
+      }
+
+      .simple-hero {
+        margin-top: 0 !important;
+      }
+
+      .pixel-face {
+        padding: 20px 34px;
+        gap: 16px;
+      }
     }
 
     .pixel-face {
+      position: relative;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -151,8 +219,42 @@
       border: 2px solid #1e293b;
       border-radius: 22px;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 28px rgba(56, 189, 248, 0.08);
-      transition: border-color 0.25s, box-shadow 0.25s;
+      transition: border-color 0.25s, box-shadow 0.25s, padding 0.2s, gap 0.2s;
       cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* 表情柔和背景光晕层（默认近黑，复用现有 data-state / data-emotion，低亮度不抢表情） */
+    .pixel-face::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      background-color: rgba(56, 189, 248, 0.09);
+      -webkit-mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 42%, transparent 74%);
+      mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 42%, transparent 74%);
+      transform: scale(0.92);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 0.55s ease,
+        transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pixel-face > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    #simpleView.chat-open .pixel-face {
+      padding: 20px 34px;
+      gap: 16px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(56, 189, 248, 0.04);
+    }
+
+    [data-state]:not([data-state="idle"]) #simpleView.chat-open .pixel-face::before {
+      opacity: 0.4;
+      transform: scale(0.92);
     }
 
     .eyes {
@@ -172,6 +274,14 @@
       animation: blink 4.2s infinite;
     }
 
+    .mouth-wrap {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
     .mouth {
       width: 28px;
       height: 5px;
@@ -183,6 +293,12 @@
     /* 像素眼状态联动 */
     [data-state="listening"] .pixel-face {
       border-color: rgba(251, 113, 133, 0.4);
+    }
+
+    [data-state="listening"] .pixel-face::before {
+      opacity: 1;
+      background-color: rgba(251, 113, 133, 0.095);
+      transform: scale(1);
     }
 
     [data-state="listening"] .eye {
@@ -204,6 +320,12 @@
       border-color: rgba(251, 191, 36, 0.35);
     }
 
+    [data-state="thinking"] .pixel-face::before {
+      opacity: 1;
+      background-color: rgba(251, 191, 36, 0.085);
+      transform: scale(1);
+    }
+
     [data-state="thinking"] .eye {
       background: var(--warn);
       box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
@@ -216,6 +338,42 @@
       background: var(--warn);
     }
 
+    [data-state="tooling"] .pixel-face {
+      border-color: rgba(167, 139, 250, 0.5);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 32px rgba(167, 139, 250, 0.16);
+    }
+
+    [data-state="tooling"] .pixel-face::before {
+      opacity: 1;
+      background-color: rgba(167, 139, 250, 0.105);
+      transform: scale(1);
+    }
+
+    [data-state="tooling"] .eye {
+      background: var(--tool);
+      box-shadow: 0 0 18px rgba(167, 139, 250, 0.65);
+      height: 30px;
+      border-radius: 5px;
+      animation: toolCompute 0.45s steps(2) infinite;
+    }
+
+    [data-state="tooling"] .eye:nth-child(2) {
+      animation-delay: 0.22s;
+    }
+
+    [data-state="tooling"] .mouth {
+      width: 34px;
+      height: 5px;
+      background: var(--tool);
+      animation: toolBar 0.6s ease-in-out infinite alternate;
+    }
+
+    [data-state="speaking"] .pixel-face::before {
+      opacity: 1;
+      background-color: rgba(56, 189, 248, 0.09);
+      transform: scale(1);
+    }
+
     [data-state="speaking"] .mouth {
       background: var(--accent);
       animation: mouthTalk 0.22s steps(2) infinite;
@@ -223,6 +381,12 @@
 
     [data-state="speaking"][data-emotion="happy"] .pixel-face {
       border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    [data-state="speaking"][data-emotion="happy"] .pixel-face::before {
+      opacity: 1;
+      background-color: rgba(52, 211, 153, 0.105);
+      transform: scale(1.02);
     }
 
     [data-state="speaking"][data-emotion="happy"] .eye {
@@ -235,6 +399,12 @@
 
     [data-state="speaking"][data-emotion="happy"] .mouth {
       background: var(--ok);
+    }
+
+    [data-state="speaking"][data-emotion="thinking"] .pixel-face::before {
+      opacity: 1;
+      background-color: rgba(251, 191, 36, 0.09);
+      transform: scale(1);
     }
 
     [data-state="speaking"][data-emotion="thinking"] .eye {
@@ -298,6 +468,35 @@
       }
     }
 
+    @keyframes toolCompute {
+      0% {
+        transform: scaleY(1);
+        opacity: 1;
+      }
+
+      50% {
+        transform: scaleY(0.45);
+        opacity: 0.65;
+      }
+
+      100% {
+        transform: scaleY(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes toolBar {
+      from {
+        width: 14px;
+        opacity: 0.5;
+      }
+
+      to {
+        width: 40px;
+        opacity: 1;
+      }
+    }
+
     .subtitle-box {
       text-align: center;
       min-height: 50px;
@@ -324,6 +523,7 @@
       display: flex;
       align-items: center;
       gap: 18px;
+      flex-shrink: 0;
     }
 
     .mic-btn {
@@ -351,6 +551,12 @@
       animation: micPulse 1.2s infinite;
     }
 
+    [data-state="tooling"] .mic-btn {
+      background: rgba(167, 139, 250, 0.14);
+      border-color: var(--tool);
+      color: var(--tool);
+    }
+
     [data-state="speaking"] .mic-btn {
       background: rgba(56, 189, 248, 0.14);
       border-color: var(--accent);
@@ -369,6 +575,26 @@
       }
     }
 
+    /* 极简模式底部包装（大屏透明透传，小屏为一体化下半区） */
+    .simple-lower-panel {
+      display: contents;
+    }
+
+    /* 极简模式底部输入区（大屏分离、小屏融合） */
+    .simple-input-dock {
+      margin-bottom: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+
+    #simpleView.chat-open .simple-input-dock {
+      margin-bottom: 0;
+    }
+
     /* 极简模式文字输入栏 */
     .simple-text-bar {
       display: flex;
@@ -381,6 +607,7 @@
       border-radius: 999px;
       padding: 5px 6px 5px 16px;
       transition: border-color 0.2s;
+      flex-shrink: 0;
     }
 
     .simple-text-bar:focus-within {
@@ -392,7 +619,7 @@
       background: transparent;
       border: none;
       color: var(--text);
-      font-size: 14px;
+      font-size: 16px;
       outline: none;
       min-width: 0;
     }
@@ -420,12 +647,636 @@
       color: #fff;
     }
 
+    /* 极简模式可折叠微信风格对话记录 */
+    .simple-chat-drawer {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      flex-shrink: 0;
+      user-select: text;
+    }
+
+    .simple-chat-drawer.open {
+      flex: 1;
+      min-height: 150px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-drawer-toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .chat-drawer-toggle:active {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .chat-drawer-title {
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chat-count-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+
+    .chat-drawer-preview {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .chat-drawer-chevron {
+      color: var(--muted);
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .simple-chat-drawer.open .chat-drawer-chevron {
+      transform: rotate(180deg);
+    }
+
+    .chat-drawer-body {
+      display: none;
+      border-top: 1px solid var(--border);
+    }
+
+    .simple-chat-drawer.open .chat-drawer-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-drawer-toolbar {
+      display: none;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 6px 12px;
+      background: #0e1420;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .chat-clear-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .chat-clear-btn:hover {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+
+    .wechat-list {
+      background: #111622;
+      padding: 12px 10px 14px;
+      max-height: 290px;
+      min-height: 110px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .simple-chat-drawer.open .wechat-list {
+      flex: 1;
+      min-height: 0;
+      max-height: none;
+    }
+
+    @media (min-width: 769px) and (max-height: 580px) {
+      .simple-chat-drawer.open {
+        flex: 0 0 auto;
+      }
+
+      .simple-chat-drawer.open .wechat-list {
+        max-height: 220px;
+      }
+    }
+
+    .wx-empty {
+      margin: auto;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding: 24px 0;
+    }
+
+    .wx-time {
+      align-self: center;
+      font-size: 11px;
+      color: #8b9bb4;
+      background: rgba(148, 163, 184, 0.1);
+      padding: 2px 8px;
+      border-radius: 4px;
+      line-height: 1.3;
+    }
+
+    .wx-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+    }
+
+    .wx-row.wx-user {
+      flex-direction: row-reverse;
+    }
+
+    .wx-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .wx-avatar-ai {
+      background: #000;
+      border: 1px solid #1e293b;
+      gap: 5px;
+    }
+
+    .wx-avatar-ai span {
+      width: 5px;
+      height: 7px;
+      border-radius: 1.5px;
+      background: var(--accent);
+      box-shadow: 0 0 4px rgba(56, 189, 248, 0.6);
+    }
+
+    .wx-avatar-user {
+      background: #2aae67;
+      color: #052e16;
+    }
+
+    .wx-bubble {
+      position: relative;
+      max-width: calc(100% - 84px);
+      padding: 8px 11px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1.48;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .wx-bubble-ai {
+      background: #232c3d;
+      color: #e2e8f0;
+    }
+
+    .wx-bubble-ai::before {
+      content: "";
+      position: absolute;
+      left: -5px;
+      top: 11px;
+      width: 0;
+      height: 0;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+      border-right: 6px solid #232c3d;
+    }
+
+    .wx-bubble-user {
+      background: #95ec69;
+      color: #111827;
+    }
+
+    .wx-bubble-user::before {
+      content: "";
+      position: absolute;
+      right: -5px;
+      top: 11px;
+      width: 0;
+      height: 0;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+      border-left: 6px solid #95ec69;
+    }
+
+    .wx-tag {
+      display: block;
+      width: fit-content;
+      font-size: 10px;
+      color: var(--warn);
+      background: rgba(251, 191, 36, 0.14);
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-bottom: 4px;
+    }
+
+    /* 小屏（手机端）极简对话专属布局：
+       - 隐藏顶部文字与切换文字，仅保留右上角小图标切换按钮
+       - 机器人头像自身占满上半屏且横向 100% 宽度
+       - 对话折叠控件紧贴机器人区域最下沿，展开时向上顶出并隐藏机器人上半区
+       - 底部语音按钮与输入框/对话控件融合为一体化下区 */
+    @media (max-width: 768px) {
+      body.mode-simple .topbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        max-width: none;
+        justify-content: flex-end;
+        padding: calc(10px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
+        pointer-events: none;
+        z-index: 30;
+      }
+
+      body.mode-simple .topbar .brand,
+      body.mode-simple .topbar .mode-switch {
+        display: none;
+      }
+
+      body.mode-simple .mobile-mode-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: rgba(19, 26, 38, 0.72);
+        border: 1px solid var(--border-strong);
+        color: var(--muted);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        pointer-events: auto;
+        cursor: pointer;
+        transition: color 0.15s, border-color 0.15s, transform 0.12s;
+      }
+
+      body.mode-simple .mobile-mode-btn:active {
+        transform: scale(0.92);
+        color: var(--text);
+      }
+
+      #simpleView {
+        gap: 0;
+        padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+        overflow: hidden;
+      }
+
+      #simpleView.chat-open {
+        gap: 0;
+      }
+
+      .simple-hero {
+        margin-top: 0;
+        position: relative;
+        width: 100%;
+        flex: 0 0 53dvh;
+        min-height: 220px;
+        max-height: 57dvh;
+        gap: 0;
+        overflow: hidden;
+        transition: flex-basis 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+          min-height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+          max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.2s ease,
+          transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      #simpleView.chat-open .simple-hero {
+        flex: 0 0 0px;
+        min-height: 0;
+        max-height: 0;
+        opacity: 0;
+        transform: translateY(-28px);
+        pointer-events: none;
+      }
+
+      .pixel-face {
+        width: 100%;
+        height: 100%;
+        flex: 1 1 0px;
+        justify-content: center;
+        padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 40px;
+        gap: 28px;
+        border: none;
+        border-radius: 0;
+        background: linear-gradient(180deg, #000000 0%, #04070d 82%, var(--bg) 100%);
+        box-shadow: none;
+      }
+
+      [data-state] .pixel-face {
+        border: none;
+        box-shadow: none;
+      }
+
+      #simpleView.chat-open .pixel-face {
+        padding: 18px 20px;
+        gap: 20px;
+      }
+
+      [data-state]:not([data-state="idle"]) #simpleView.chat-open .pixel-face::before {
+        opacity: 0;
+      }
+
+      .eyes {
+        height: 70px;
+        gap: 54px;
+      }
+
+      .eye {
+        width: 48px;
+        height: 60px;
+        border-radius: 10px;
+      }
+
+      [data-state="listening"] .eye {
+        height: 64px;
+      }
+
+      [data-state="thinking"] .eye {
+        height: 20px;
+      }
+
+      [data-state="tooling"] .eye {
+        height: 36px;
+      }
+
+      [data-state="speaking"][data-emotion="happy"] .eye {
+        height: 30px;
+      }
+
+      .mouth-wrap {
+        height: 22px;
+      }
+
+      .mouth {
+        width: 36px;
+        height: 6px;
+      }
+
+      .subtitle-box {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 12px;
+        max-width: none;
+        min-height: 0;
+        gap: 0;
+        pointer-events: none;
+      }
+
+      .subtitle-text {
+        font-size: 13px;
+        color: rgba(203, 213, 225, 0.78);
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .subtitle-meta {
+        display: none;
+      }
+
+      .simple-lower-panel {
+        flex: 1 1 0px;
+        min-height: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        background: transparent;
+      }
+
+      .simple-chat-drawer {
+        width: 100%;
+        max-width: none;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .chat-drawer-toggle {
+        padding: 8px 14px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .chat-drawer-title {
+        font-weight: 500;
+        color: rgba(148, 163, 184, 0.85);
+      }
+
+      .chat-drawer-title svg {
+        opacity: 0.7;
+      }
+
+      .chat-count-badge {
+        background: rgba(148, 163, 184, 0.1);
+        border-color: transparent;
+        color: var(--muted);
+        font-size: 10.5px;
+      }
+
+      .chat-drawer-preview {
+        color: rgba(139, 155, 180, 0.6);
+        font-size: 11.5px;
+      }
+
+      .chat-drawer-chevron {
+        opacity: 0.55;
+      }
+
+      .simple-chat-drawer.open {
+        flex: 1 1 0px;
+        min-height: 0;
+        background: var(--bg);
+      }
+
+      .simple-chat-drawer.open .chat-drawer-body {
+        border-top: none;
+      }
+
+      .chat-drawer-toolbar {
+        background: transparent;
+        border-bottom: none;
+        padding: 2px 14px 4px;
+      }
+
+      .wechat-list {
+        background: transparent;
+      }
+
+      #simpleView.chat-open .chat-drawer-toggle {
+        padding: calc(14px + env(safe-area-inset-top, 0px)) 56px 10px 14px;
+      }
+
+      .simple-input-dock {
+        margin: auto;
+        width: calc(100% - 28px);
+        max-width: 420px;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        padding: 6px 0 8px;
+        gap: 16px;
+        box-shadow: none;
+        transition: all 0.2s ease;
+      }
+
+      #simpleView:not(.chat-open) .simple-input-dock {
+        margin-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+        margin-top: auto;
+      }
+
+      .simple-actions {
+        gap: 0;
+      }
+
+      .mic-btn {
+        width: 60px;
+        height: 60px;
+        border-width: 1px;
+        border-color: rgba(148, 163, 184, 0.16);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .simple-text-bar {
+        width: 100%;
+        max-width: none;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        border-radius: 999px;
+        padding: 4px 5px 4px 16px;
+        gap: 6px;
+      }
+
+      .simple-text-bar input {
+        height: 36px;
+        font-size: 16px;
+      }
+
+      .simple-send-btn {
+        height: 36px;
+        padding: 0 15px;
+        font-size: 13.5px;
+        background: rgba(56, 189, 248, 0.16);
+        border-color: transparent;
+        color: var(--accent);
+      }
+
+      .simple-send-btn:hover {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #fff;
+      }
+
+      #simpleView.chat-open .simple-input-dock {
+        margin: 4px auto calc(12px + env(safe-area-inset-bottom, 0px));
+        width: calc(100% - 24px);
+        max-width: 440px;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+        border-radius: 999px;
+        padding: 4px 5px;
+        box-shadow: none;
+      }
+
+      #simpleView.chat-open .mic-btn {
+        width: 38px;
+        height: 38px;
+        border-width: 1px;
+        border-color: transparent;
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      #simpleView.chat-open .mic-btn svg {
+        width: 19px;
+        height: 19px;
+      }
+
+      #simpleView.chat-open .simple-text-bar {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        padding: 0 0 0 4px;
+      }
+    }
+
+    @media (max-width: 768px) and (max-height: 580px) {
+      .simple-hero {
+        flex: 0 0 46dvh;
+        min-height: 150px;
+      }
+
+      .pixel-face {
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 30px;
+        gap: 12px;
+      }
+
+      .eyes {
+        height: 42px;
+        gap: 34px;
+      }
+
+      .eye {
+        width: 32px;
+        height: 38px;
+      }
+
+      #simpleView:not(.chat-open) .simple-input-dock {
+        padding: 10px 12px;
+        gap: 8px;
+        margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+      }
+
+      #simpleView:not(.chat-open) .mic-btn {
+        width: 44px;
+        height: 44px;
+      }
+    }
+
     /* ================= 调试控制台视图 ================= */
     #debugView {
       width: 100%;
       max-width: 960px;
       margin: 0 auto;
-      padding: 4px 16px 32px;
+      padding: 4px calc(16px + env(safe-area-inset-right, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
     }
 
     .url-bar {
@@ -488,6 +1339,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .panel-title {
@@ -584,6 +1436,12 @@
       font-size: 12px;
     }
 
+    .btn-xs {
+      padding: 2px 7px;
+      font-size: 11px;
+      border-radius: 5px;
+    }
+
     .btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
@@ -600,6 +1458,15 @@
       font-size: 13px;
       outline: none;
       font-family: inherit;
+    }
+
+    @media (max-width: 768px) {
+      textarea,
+      select,
+      .text-input,
+      .url-bar input {
+        font-size: 16px;
+      }
     }
 
     textarea:focus,
@@ -692,17 +1559,195 @@
       color: var(--warn);
     }
 
+    /* 底部 Tab 互斥栏 */
+    .tab-bar {
+      display: inline-flex;
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .tool-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 11px;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
+    }
+
+    .tool-badge.running {
+      background: rgba(167, 139, 250, 0.24);
+      color: var(--tool);
+      animation: pulseScale 0.8s infinite alternate;
+    }
+
+    /* 工具调用面板（无内部滚动条，随页面自然展开） */
+    #toolPanel {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    #toolPanel.active {
+      display: flex;
+    }
+
+    .tool-empty {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding: 24px 0;
+      font-family: var(--mono);
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .tool-card {
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .tool-card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .tool-card summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .tool-card summary:hover {
+      background: rgba(148, 163, 184, 0.06);
+    }
+
+    .tool-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .tool-name {
+      color: var(--tool);
+      font-weight: 600;
+    }
+
+    .tool-step {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .tool-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      font-size: 11px;
+    }
+
+    .tool-status-run {
+      color: var(--tool);
+    }
+
+    .tool-status-ok {
+      color: var(--ok);
+    }
+
+    .tool-detail {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #090d16;
+    }
+
+    .tool-sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .tool-sec-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .tool-pre {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-all;
+      background: #06090f;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+
     #log {
+      display: none;
       background: #06090f;
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px 12px;
       font-family: var(--mono);
       font-size: 12px;
-      height: 180px;
-      overflow-y: auto;
+      min-height: 180px;
       white-space: pre-wrap;
       color: #94a3b8;
+    }
+
+    #log.active {
+      display: block;
+    }
+
+    .hidden {
+      display: none !important;
     }
 
     .hint {
@@ -734,38 +1779,78 @@
       <button id="btnModeSimple" class="active" onclick="setMode('simple')">极简对话</button>
       <button id="btnModeDebug" onclick="setMode('debug')">调试台</button>
     </div>
+    <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台" title="调试台">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+        <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+        <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+        <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+      </svg>
+    </button>
   </header>
 
   <!-- 视图 1：极简对话模式（复古像素眼） -->
   <main id="simpleView">
-    <div class="pixel-face" onclick="toggleRecord()" title="点击对话 / 打断">
-      <div class="eyes">
-        <div class="eye"></div>
-        <div class="eye"></div>
+    <div class="simple-hero">
+      <div class="pixel-face" onclick="toggleRecord()" title="点击对话 / 打断">
+        <div class="eyes">
+          <div class="eye"></div>
+          <div class="eye"></div>
+        </div>
+        <div class="mouth-wrap">
+          <div class="mouth"></div>
+        </div>
       </div>
-      <div class="mouth"></div>
+
+      <div class="subtitle-box">
+        <div class="subtitle-text" id="simpleText">点击麦克风或输入文字开始对话</div>
+        <div class="subtitle-meta" id="simpleMeta">IDLE · 16kHz PCM</div>
+      </div>
     </div>
 
-    <div class="subtitle-box">
-      <div class="subtitle-text" id="simpleText">点击麦克风或输入文字开始对话</div>
-      <div class="subtitle-meta" id="simpleMeta">IDLE · 16kHz PCM</div>
-    </div>
+    <div class="simple-lower-panel">
+      <section class="simple-chat-drawer" id="simpleChatDrawer">
+        <button type="button" class="chat-drawer-toggle" onclick="toggleSimpleChat()" aria-expanded="false" id="simpleChatToggle">
+          <span class="chat-drawer-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            对话记录
+            <span class="chat-count-badge" id="chatCount">0</span>
+          </span>
+          <span class="chat-drawer-preview" id="chatPreview">暂无对话</span>
+          <svg class="chat-drawer-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <div class="chat-drawer-body">
+          <div class="chat-drawer-toolbar" id="chatDrawerToolbar">
+            <button type="button" class="chat-clear-btn" id="chatClearBtn" onclick="clearChatHistory()">清空记录</button>
+          </div>
+          <div class="wechat-list" id="wechatList">
+            <div class="wx-empty">暂无对话记录</div>
+          </div>
+        </div>
+      </section>
 
-    <div class="simple-actions">
-      <button class="mic-btn" id="simpleMicBtn" onclick="toggleRecord()" aria-label="录音">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-          <line x1="12" y1="19" x2="12" y2="22" />
-        </svg>
-      </button>
-    </div>
+      <div class="simple-input-dock">
+        <div class="simple-actions">
+          <button class="mic-btn" id="simpleMicBtn" onclick="toggleRecord()" aria-label="录音">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+            </svg>
+          </button>
+        </div>
 
-    <form class="simple-text-bar" onsubmit="submitSimpleText(event)">
-      <input type="text" id="simpleTextInput" placeholder="输入文字，回车发送..." autocomplete="off" />
-      <button type="submit" class="simple-send-btn">发送</button>
-    </form>
+        <form class="simple-text-bar" onsubmit="submitSimpleText(event)">
+          <input type="text" id="simpleTextInput" placeholder="输入文字，回车发送..." autocomplete="off" />
+          <button type="submit" class="simple-send-btn">发送</button>
+        </form>
+      </div>
+    </div>
   </main>
 
   <!-- 视图 2：调试控制台 -->
@@ -861,21 +1946,36 @@
       </section>
     </div>
 
+    <!-- 底部互斥 Tab 面板：运行日志 / 工具调用 -->
     <section class="panel">
       <div class="panel-head">
-        <span class="panel-title">运行日志</span>
-        <div class="row">
+        <div class="tab-bar">
+          <button id="tabLog" class="tab-btn active" onclick="switchBottomTab('log')">运行日志</button>
+          <button id="tabTools" class="tab-btn" onclick="switchBottomTab('tools')">
+            工具调用 <span id="toolCount" class="tool-badge">0</span>
+          </button>
+        </div>
+
+        <div id="logActions" class="row">
           <button class="btn btn-ghost btn-sm" onclick="copyLog()">复制</button>
           <button class="btn btn-ghost btn-sm" onclick="clearLog()">清空</button>
         </div>
+        <div id="toolActions" class="row hidden">
+          <button class="btn btn-ghost btn-sm" onclick="fetchToolHistory()">刷新</button>
+        </div>
       </div>
-      <div id="log"></div>
+
+      <div id="log" class="active"></div>
+      <div id="toolPanel">
+        <div class="tool-empty">暂无工具调用记录</div>
+      </div>
     </section>
   </div>
 
   <script>
     const baseUrlInput = document.getElementById("baseUrl");
     baseUrlInput.value = location.origin.startsWith("http") ? location.origin : "http://127.0.0.1:8080";
+    function getApiBase() { return baseUrlInput.value.trim().replace(/\/$/, ""); }
 
     const logEl = document.getElementById("log");
     const waveLabel = document.getElementById("waveLabel");
@@ -898,17 +1998,289 @@
     function log(msg) {
       const ts = new Date().toLocaleTimeString("zh-CN", { hour12: false });
       logEl.textContent += `[${ts}] ${msg}\n`;
-      logEl.scrollTop = logEl.scrollHeight;
     }
     function clearLog() { logEl.textContent = ""; }
     function copyLog() { navigator.clipboard?.writeText(logEl.textContent); log("日志已复制"); }
     function setTtsText(t) { document.getElementById("ttsText").value = t; }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
 
     function setAppState(state, label, subText, subMeta) {
       document.body.dataset.state = state;
       if (label) document.getElementById("recStatus").textContent = label;
       if (subText !== undefined) document.getElementById("simpleText").textContent = subText;
       if (subMeta !== undefined) document.getElementById("simpleMeta").textContent = subMeta;
+    }
+
+    // ================= 极简模式微信风格对话列表 =================
+    const chatMessages = [];
+    const simpleChatDrawer = document.getElementById("simpleChatDrawer");
+    const wechatListEl = document.getElementById("wechatList");
+
+    function nowHm() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function toggleSimpleChat(forceOpen) {
+      const willOpen = typeof forceOpen === "boolean"
+        ? forceOpen
+        : !simpleChatDrawer.classList.contains("open");
+      simpleChatDrawer.classList.toggle("open", willOpen);
+      document.getElementById("simpleView").classList.toggle("chat-open", willOpen);
+      document.getElementById("simpleChatToggle").setAttribute("aria-expanded", String(willOpen));
+      if (willOpen) {
+        requestAnimationFrame(() => {
+          wechatListEl.scrollTop = wechatListEl.scrollHeight;
+        });
+        setTimeout(() => {
+          wechatListEl.scrollTop = wechatListEl.scrollHeight;
+        }, 300);
+      }
+    }
+
+    function upsertChatMessage(msg) {
+      if (!msg || !msg.text) return;
+      if (msg.id != null) {
+        const existing = chatMessages.find(m => m.id === msg.id);
+        if (existing) {
+          Object.assign(existing, msg);
+          renderChatList(false);
+          return;
+        }
+        if (msg.role === "user") {
+          const pending = chatMessages.find(m => m.id == null && m.role === "user" && m.text === msg.text);
+          if (pending) {
+            Object.assign(pending, msg);
+            renderChatList(false);
+            return;
+          }
+        }
+      }
+      chatMessages.push({
+        id: msg.id ?? null,
+        role: msg.role === "user" ? "user" : "assistant",
+        text: String(msg.text),
+        emotion: msg.emotion || "normal",
+        source: msg.source || "chat",
+        ts: msg.ts || nowHm(),
+        timestamp: msg.timestamp || Date.now(),
+      });
+      if (chatMessages.length > 60) {
+        chatMessages.splice(0, chatMessages.length - 60);
+      }
+      renderChatList(true);
+    }
+
+    function renderChatList(autoScroll = true) {
+      const countEl = document.getElementById("chatCount");
+      const previewEl = document.getElementById("chatPreview");
+      const toolbarEl = document.getElementById("chatDrawerToolbar");
+      countEl.textContent = String(chatMessages.length);
+      toolbarEl.style.display = chatMessages.length > 0 ? "flex" : "none";
+
+      if (chatMessages.length === 0) {
+        previewEl.textContent = "暂无对话";
+        wechatListEl.innerHTML = `<div class="wx-empty">暂无对话记录</div>`;
+        return;
+      }
+
+      const last = chatMessages[chatMessages.length - 1];
+      previewEl.textContent = `${last.role === "user" ? "我" : "AI"}: ${last.text}`;
+
+      const wasNearBottom = (wechatListEl.scrollHeight - wechatListEl.scrollTop - wechatListEl.clientHeight) < 48;
+      let lastTimeMs = 0;
+      const htmlParts = [];
+
+      for (const m of chatMessages) {
+        const curMs = m.timestamp || 0;
+        if (lastTimeMs === 0 || (curMs && curMs - lastTimeMs > 180000)) {
+          htmlParts.push(`<div class="wx-time">${escapeHtml(m.ts || "")}</div>`);
+        }
+        if (curMs) lastTimeMs = curMs;
+
+        const safeText = escapeHtml(m.text);
+        if (m.role === "user") {
+          htmlParts.push(`
+            <div class="wx-row wx-user">
+              <div class="wx-avatar wx-avatar-user">我</div>
+              <div class="wx-bubble wx-bubble-user">${safeText}</div>
+            </div>
+          `);
+        } else {
+          const tagHtml = m.source === "herdr_alert" ? `<div class="wx-tag">Herdr 提醒</div>` : "";
+          htmlParts.push(`
+            <div class="wx-row wx-ai">
+              <div class="wx-avatar wx-avatar-ai" title="AI"><span></span><span></span></div>
+              <div class="wx-bubble wx-bubble-ai">${tagHtml}${safeText}</div>
+            </div>
+          `);
+        }
+      }
+
+      wechatListEl.innerHTML = htmlParts.join("");
+      if (autoScroll && wasNearBottom && simpleChatDrawer.classList.contains("open")) {
+        wechatListEl.scrollTop = wechatListEl.scrollHeight;
+      }
+    }
+
+    async function fetchChatHistory() {
+      try {
+        const resp = await fetch(`${getApiBase()}/chat/history`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const items = data.items || [];
+        chatMessages.length = 0;
+        for (const item of items) {
+          chatMessages.push({
+            id: item.id ?? null,
+            role: item.role === "user" ? "user" : "assistant",
+            text: String(item.text || ""),
+            emotion: item.emotion || "normal",
+            source: item.source || "chat",
+            ts: item.ts || "",
+            timestamp: item.timestamp || 0,
+          });
+        }
+        renderChatList(true);
+      } catch { }
+    }
+
+    async function clearChatHistory() {
+      try {
+        await fetch(`${getApiBase()}/chat/clear`, { method: "POST" });
+      } catch { }
+      chatMessages.length = 0;
+      renderChatList(false);
+    }
+
+    // ================= 底部 Tab 切换与工具调用追踪 =================
+    const toolCalls = [];
+    const openToolIds = new Set();
+    const toolPanelEl = document.getElementById("toolPanel");
+
+    function switchBottomTab(tab) {
+      const isLog = tab === "log";
+      document.getElementById("tabLog").classList.toggle("active", isLog);
+      document.getElementById("tabTools").classList.toggle("active", !isLog);
+      logEl.classList.toggle("active", isLog);
+      toolPanelEl.classList.toggle("active", !isLog);
+      document.getElementById("logActions").classList.toggle("hidden", !isLog);
+      document.getElementById("toolActions").classList.toggle("hidden", isLog);
+      if (!isLog && toolCalls.length === 0) {
+        fetchToolHistory();
+      }
+    }
+
+    toolPanelEl.addEventListener("toggle", (e) => {
+      const card = e.target;
+      if (!card.classList?.contains("tool-card")) return;
+      const id = card.dataset.callId;
+      if (!id) return;
+      if (card.open) openToolIds.add(id);
+      else openToolIds.delete(id);
+    }, true);
+
+    toolPanelEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-copy-tool");
+      if (!btn) return;
+      const card = btn.closest(".tool-card");
+      const id = card?.dataset.callId;
+      const field = btn.dataset.field;
+      const item = toolCalls.find(t => t.call_id === id);
+      if (!item) return;
+      const text = field === "args"
+        ? JSON.stringify(item.args || {}, null, 2)
+        : (item.result_preview || "");
+      navigator.clipboard?.writeText(text);
+      const old = btn.textContent;
+      btn.textContent = "已复制";
+      setTimeout(() => { btn.textContent = old; }, 1000);
+    });
+
+    function upsertToolCall(ev) {
+      const callId = ev.call_id || `tmp_${Date.now()}`;
+      const idx = toolCalls.findIndex(item => item.call_id === callId);
+      if (idx >= 0) {
+        toolCalls[idx] = { ...toolCalls[idx], ...ev };
+      } else {
+        toolCalls.unshift({ ...ev, call_id: callId });
+        if (toolCalls.length > 30) toolCalls.pop();
+      }
+      renderToolPanel();
+    }
+
+    function renderToolPanel() {
+      const countEl = document.getElementById("toolCount");
+      countEl.textContent = String(toolCalls.length);
+      const hasRunning = toolCalls.some(t => t.phase === "start");
+      countEl.classList.toggle("running", hasRunning);
+
+      if (toolCalls.length === 0) {
+        toolPanelEl.innerHTML = `<div class="tool-empty">暂无工具调用记录</div>`;
+        return;
+      }
+
+      toolPanelEl.innerHTML = toolCalls.map(t => {
+        const isRunning = t.phase === "start";
+        const isOpen = openToolIds.has(t.call_id) ? " open" : "";
+        const statusHtml = isRunning
+          ? `<span class="tool-status-run">运行中...</span>`
+          : `<span class="tool-status-ok">${t.elapsed_ms ?? 0}ms · ${t.result_len ?? 0}B</span>`;
+        const argsJson = escapeHtml(JSON.stringify(t.args || {}, null, 2));
+        const resText = isRunning
+          ? "等待返回..."
+          : escapeHtml(t.result_preview || "(空)");
+
+        return `
+          <details class="tool-card" data-call-id="${escapeHtml(t.call_id)}"${isOpen}>
+            <summary>
+              <span class="tool-left">
+                <span class="tool-step">[${escapeHtml(t.ts || "--:--:--")}] Step ${t.step || 1}</span>
+                <span class="tool-name">${escapeHtml(t.name || "unknown")}</span>
+              </span>
+              <span class="tool-right">${statusHtml}</span>
+            </summary>
+            <div class="tool-detail">
+              <div>
+                <div class="tool-sec-head">
+                  <span class="tool-sec-label">ARGS</span>
+                  <button type="button" class="btn btn-ghost btn-xs btn-copy-tool" data-field="args">复制</button>
+                </div>
+                <pre class="tool-pre">${argsJson}</pre>
+              </div>
+              <div>
+                <div class="tool-sec-head">
+                  <span class="tool-sec-label">RESULT</span>
+                  <button type="button" class="btn btn-ghost btn-xs btn-copy-tool" data-field="result">复制</button>
+                </div>
+                <pre class="tool-pre">${resText}</pre>
+              </div>
+            </div>
+          </details>
+        `;
+      }).join("");
+    }
+
+    async function fetchToolHistory() {
+      try {
+        const resp = await fetch(`${getApiBase()}/debug/tools`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const items = data.items || [];
+        toolCalls.length = 0;
+        for (const item of items.slice().reverse()) {
+          toolCalls.push(item);
+        }
+        renderToolPanel();
+      } catch { }
     }
 
     // ================= 波形绘制（调试模式） =================
@@ -957,12 +2329,21 @@
     let activeSources = [];
     let currentAbort = null;
 
+    function setAudioSessionType(type) {
+      try {
+        if (navigator.audioSession && "type" in navigator.audioSession) {
+          navigator.audioSession.type = type;
+        }
+      } catch { }
+    }
+
     function unlockAudio() {
+      if (!isRecording) setAudioSessionType("playback");
       if (!playCtx) {
         playCtx = new (window.AudioContext || window.webkitAudioContext)();
       }
-      if (playCtx.state === "suspended") {
-        playCtx.resume();
+      if (playCtx.state !== "running") {
+        playCtx.resume().catch(() => { });
       }
       try {
         const silent = playCtx.createBuffer(1, 1, 16000);
@@ -973,14 +2354,14 @@
       } catch { }
     }
 
-    function stopPlayback() {
+    function stopPlayback(silent = false) {
       if (currentAbort) { currentAbort.abort(); currentAbort = null; }
       activeSources.forEach(s => { try { s.stop(); } catch { } });
       activeSources = [];
       if (playCtx) nextPlayTime = playCtx.currentTime;
       waveLabel.textContent = "IDLE";
       drawIdleWave();
-      if (!isRecording) {
+      if (!silent && !isRecording) {
         setAppState("idle", "待机", "点击麦克风或输入文字开始对话", "IDLE · 16kHz PCM");
       }
     }
@@ -994,7 +2375,7 @@
 
     function enqueuePcm16(uint8Bytes) {
       const sampleCount = Math.floor(uint8Bytes.byteLength / 2);
-      if (sampleCount <= 0) return;
+      if (sampleCount <= 0) return false;
       const view = new DataView(uint8Bytes.buffer, uint8Bytes.byteOffset, sampleCount * 2);
       const float32 = new Float32Array(sampleCount);
       for (let i = 0; i < sampleCount; i++) {
@@ -1021,6 +2402,7 @@
       src.start(startAt);
       activeSources.push(src);
       nextPlayTime = startAt + audioBuf.duration;
+      return true;
     }
 
     // ================= 1. /tts 测试 =================
@@ -1039,7 +2421,7 @@
       const t0 = performance.now();
 
       try {
-        const resp = await fetch(`${baseUrlInput.value.replace(/\/$/, "")}/tts`, {
+        const resp = await fetch(`${getApiBase()}/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, voice })
@@ -1049,9 +2431,12 @@
         const buf = new Uint8Array(await resp.arrayBuffer());
         const cost = ((performance.now() - t0) / 1000).toFixed(2);
 
-        document.body.dataset.emotion = "happy";
-        setAppState("speaking", "播放中");
-        enqueuePcm16(buf);
+        if (enqueuePcm16(buf)) {
+          document.body.dataset.emotion = "happy";
+          setAppState("speaking", "播放中");
+        } else {
+          setAppState("idle", "待机");
+        }
         info.textContent = `${cost}s · ${engine}`;
         document.getElementById("mEngine").textContent = engine;
         document.getElementById("mTotal").textContent = `${cost}s / ${(buf.byteLength / 1024).toFixed(1)}KB`;
@@ -1067,6 +2452,7 @@
 
     // ================= 2. 录音与打断 =================
     let isRecording = false;
+    let recStartAt = 0;
     let recCtx = null, mediaStream = null, recNode = null;
     let recChunks = [];
 
@@ -1080,12 +2466,22 @@
       if (isRecording) return;
       const btn = document.getElementById("recBtn");
       try {
-        if (activeSources.length > 0 || currentAbort) stopPlayback();
+        if (activeSources.length > 0 || currentAbort) stopPlayback(true);
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("当前页面非 HTTPS 安全上下文或浏览器不支持麦克风");
+        }
 
+        setAudioSessionType("play-and-record");
         mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         recCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (recCtx.state !== "running") {
+          await recCtx.resume();
+        }
         const source = recCtx.createMediaStreamSource(mediaStream);
         recNode = recCtx.createScriptProcessor(4096, 1, 1);
+        const zeroGain = recCtx.createGain();
+        zeroGain.gain.value = 0;
+
         recChunks = [];
         recNode.onaudioprocess = (e) => {
           const data = new Float32Array(e.inputBuffer.getChannelData(0));
@@ -1093,17 +2489,23 @@
           drawWave(data, "#fb7185");
         };
         source.connect(recNode);
-        recNode.connect(recCtx.destination);
+        recNode.connect(zeroGain);
+        zeroGain.connect(recCtx.destination);
 
         isRecording = true;
+        recStartAt = performance.now();
         btn.textContent = "停止并发送";
         btn.classList.add("recording");
         waveLabel.textContent = "RECORDING";
         setAppState("listening", "录音中...", "正在聆听…", "RECORDING · 再次点击发送");
         log(`开始录音 (${recCtx.sampleRate}Hz)`);
       } catch (e) {
+        setAudioSessionType("playback");
         log(`无法打开麦克风: ${e.message}`);
-        setAppState("idle", "麦克风不可用", "无法访问麦克风，请检查 HTTPS 或权限", "ERROR");
+        const msg = !window.isSecureContext
+          ? "需要 HTTPS 安全连接才能使用麦克风"
+          : "无法访问麦克风，请检查权限设置";
+        setAppState("idle", "麦克风不可用", msg, "ERROR");
       }
     }
 
@@ -1113,23 +2515,37 @@
       isRecording = false;
       btn.textContent = "开始录音";
       btn.classList.remove("recording");
-      waveLabel.textContent = "UPLOADING";
-      setAppState("thinking", "思考中...", "正在思考…", "UPLOADING · 等待首包");
 
+      const durationMs = performance.now() - recStartAt;
       const srcRate = recCtx.sampleRate;
       recNode.disconnect();
       mediaStream.getTracks().forEach(t => t.stop());
       await recCtx.close();
+      recCtx = null;
+      mediaStream = null;
+      recNode = null;
+      setAudioSessionType("playback");
+      unlockAudio();
 
+      if (durationMs < 200 || recChunks.length === 0) {
+        waveLabel.textContent = "IDLE";
+        drawIdleWave();
+        setAppState("idle", "待机", "说话时间太短，已忽略", "IDLE · 请按住说话");
+        log(`录音过短 (${Math.round(durationMs)}ms)，已忽略`);
+        return;
+      }
+
+      waveLabel.textContent = "UPLOADING";
+      setAppState("thinking", "思考中...", "正在思考…", "UPLOADING · 等待首包");
       const wavBlob = encodeWav16k(recChunks, srcRate);
       log(`录音结束，16kHz WAV: ${(wavBlob.size / 1024).toFixed(1)}KB`);
       await sendChatWav(wavBlob);
     }
 
-    // 桌面端按住 Space 说话（输入框聚焦时自动忽略）
+    // 桌面端按住 Space 说话（输入框聚焦时自动忽略，失焦自动复位）
     let spaceHeld = false;
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Space" && !spaceHeld && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+      if (e.code === "Space" && !e.repeat && !spaceHeld && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
         e.preventDefault();
         spaceHeld = true;
         unlockAudio();
@@ -1141,6 +2557,12 @@
         e.preventDefault();
         spaceHeld = false;
         stopRecordingAndSend();
+      }
+    });
+    window.addEventListener("blur", () => {
+      if (spaceHeld) {
+        spaceHeld = false;
+        if (isRecording) stopRecordingAndSend();
       }
     });
 
@@ -1228,6 +2650,14 @@
       }
 
       setAppState("thinking", "生成语音中...", `“${userText}”`, `[${emotion}] 等待首包音频…`);
+      if (tagName === "/chat") {
+        const hasRecentSame = chatMessages.some(
+          m => m.role === "user" && m.text === userText && (Date.now() - (m.timestamp || 0)) < 5000
+        );
+        if (!hasRecentSame) {
+          upsertChatMessage({ role: "user", text: userText });
+        }
+      }
       log(`${tagName} 响应头 | 文本: 「${userText}」 | 情绪: [${emotion}] | AudioContext: ${playCtx.state}`);
 
       const reader = resp.body.getReader();
@@ -1282,7 +2712,7 @@
       document.getElementById("mTotal").textContent = "...";
 
       try {
-        const resp = await fetch(`${baseUrlInput.value.replace(/\/$/, "")}/chat`, {
+        const resp = await fetch(`${getApiBase()}/chat`, {
           method: "POST",
           headers: { "Content-Type": "audio/wav" },
           body: wavBlob,
@@ -1309,6 +2739,7 @@
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
+      input.blur();
       sendChatText(text);
     }
 
@@ -1323,7 +2754,7 @@
 
     async function sendChatText(text) {
       unlockAudio();
-      if (activeSources.length > 0 || currentAbort) stopPlayback();
+      if (activeSources.length > 0 || currentAbort) stopPlayback(true);
       resetPlayer();
       currentAbort = new AbortController();
       const t0 = performance.now();
@@ -1333,10 +2764,11 @@
       document.getElementById("mTtfa").textContent = "...";
       document.getElementById("mTotal").textContent = "...";
       setAppState("thinking", "思考中...", `“${text}”`, "TEXT · 等待首包");
+      upsertChatMessage({ role: "user", text });
       log(`/chat/text 发送: 「${text}」`);
 
       try {
-        const resp = await fetch(`${baseUrlInput.value.replace(/\/$/, "")}/chat/text`, {
+        const resp = await fetch(`${getApiBase()}/chat/text`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, audio: true }),
@@ -1356,53 +2788,151 @@
       }
     }
 
-    // ================= 5. Herdr 主动提醒（SSE /events） =================
+    // ================= 5. SSE 实时事件（支持修改 API 地址自动重连） =================
+    let herdrEs = null;
+    let sseReconnectTimer = null;
+
     async function speakAlert(text, emotion) {
       if (isRecording) return;
       document.body.dataset.emotion = emotion || "normal";
-      setAppState("speaking", "主动提醒", text, `HERDR ALERT · [${emotion}]`);
 
+      if (playCtx && playCtx.state !== "running") {
+        try { await playCtx.resume(); } catch { }
+      }
       if (!playCtx || playCtx.state !== "running") {
+        setAppState("idle", "主动提醒", text, `HERDR ALERT · [${emotion}]（点击解锁语音）`);
         log(`[Herdr] 收到提醒（音频未解锁，仅显示字幕）: ${text}`);
         return;
       }
 
       try {
-        resetPlayer();
-        const resp = await fetch(`${baseUrlInput.value.replace(/\/$/, "")}/tts`, {
+        setAppState("thinking", "合成提醒中...", text, `HERDR ALERT · [${emotion}]`);
+        const resp = await fetch(`${getApiBase()}/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text })
         });
-        if (!resp.ok) return;
+        if (!resp.ok || isRecording) {
+          if (!isRecording) setAppState("idle", "待机");
+          return;
+        }
         const buf = new Uint8Array(await resp.arrayBuffer());
-        enqueuePcm16(buf);
+        if (isRecording) return;
+        resetPlayer();
+        if (enqueuePcm16(buf)) {
+          setAppState("speaking", "主动提醒", text, `HERDR ALERT · [${emotion}]`);
+        } else {
+          setAppState("idle", "待机");
+        }
       } catch (e) {
         log(`[Herdr] 提醒播报失败: ${e.message}`);
+        if (!isRecording) setAppState("idle", "待机");
       }
     }
 
     function connectHerdrEvents() {
-      const url = `${baseUrlInput.value.replace(/\/$/, "")}/events`;
+      if (sseReconnectTimer) { clearTimeout(sseReconnectTimer); sseReconnectTimer = null; }
+      if (herdrEs) { herdrEs.close(); herdrEs = null; }
+
+      const url = `${getApiBase()}/events`;
       const es = new EventSource(url);
+      herdrEs = es;
+
       es.onmessage = (e) => {
         try {
           const ev = JSON.parse(e.data);
           if (ev.type === "herdr_alert") {
             log(`[Herdr 推送] ${ev.text} (${ev.pane_id})`);
+            upsertChatMessage({
+              id: ev.id,
+              role: "assistant",
+              text: ev.text,
+              emotion: ev.emotion,
+              source: "herdr_alert",
+              ts: ev.ts,
+              timestamp: ev.timestamp,
+            });
             speakAlert(ev.text, ev.emotion);
+          } else if (ev.type === "chat_message") {
+            upsertChatMessage(ev);
+          } else if (ev.type === "chat_cleared") {
+            chatMessages.length = 0;
+            renderChatList(false);
           } else if (ev.type === "llm_reply") {
             log(`[LLM 回复] [${ev.emotion}] ${ev.text}`);
-            document.getElementById("simpleText").textContent = ev.text;
+            upsertChatMessage({
+              id: ev.id,
+              role: "assistant",
+              text: ev.text,
+              emotion: ev.emotion,
+              source: "chat",
+              ts: ev.ts,
+              timestamp: ev.timestamp,
+            });
+            if (!isRecording) {
+              document.getElementById("simpleText").textContent = ev.text;
+            }
+          } else if (ev.type === "tool_call") {
+            upsertToolCall(ev);
+            if (ev.phase === "start") {
+              log(`[Tool] Step ${ev.step} 调用 ${ev.name}(${JSON.stringify(ev.args || {})})`);
+              if (!isRecording) {
+                setAppState(
+                  "tooling",
+                  `调用 ${ev.name}...`,
+                  `正在执行 ${ev.name}…`,
+                  `TOOL · STEP ${ev.step} · RUNNING`
+                );
+              }
+            } else if (ev.phase === "end") {
+              log(`[Tool] Step ${ev.step} 完成 ${ev.name} (${ev.elapsed_ms}ms, ${ev.result_len}B)`);
+              if (!isRecording && document.body.dataset.state === "tooling") {
+                setAppState(
+                  "thinking",
+                  "整理结果中...",
+                  "已获取结果，正在组织回复…",
+                  `TOOL DONE · ${ev.elapsed_ms}ms`
+                );
+              }
+            }
           }
         } catch { }
       };
+
       es.onerror = () => {
+        if (herdrEs !== es) return;
         es.close();
-        setTimeout(connectHerdrEvents, 3000);
+        herdrEs = null;
+        sseReconnectTimer = setTimeout(connectHerdrEvents, 3000);
       };
     }
+
+    baseUrlInput.addEventListener("change", () => {
+      log(`API 地址已切换为 ${getApiBase()}，重新连接 SSE...`);
+      fetchToolHistory();
+      fetchChatHistory();
+      connectHerdrEvents();
+    });
+
+    fetchToolHistory();
+    fetchChatHistory();
     connectHerdrEvents();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (playCtx && playCtx.state !== "running") {
+        playCtx.resume().catch(() => { });
+      }
+      if (!herdrEs || herdrEs.readyState === EventSource.CLOSED) {
+        connectHerdrEvents();
+        fetchToolHistory();
+        fetchChatHistory();
+      }
+    });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((err) => {
+        log(`SW 注册失败: ${err.message}`);
+      });
+    }
   </script>
 </body>
 

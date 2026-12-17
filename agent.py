@@ -2,6 +2,7 @@ import json
 import queue
 import re
 import threading
+import time
 from typing import Any, Callable
 
 import requests
@@ -15,6 +16,7 @@ class VoiceAgent:
     通用流式语音 Agent 核心：
     - 支持 OpenAI 兼容接口的流式输出与多轮 Tool Calling
     - 支持动态上下文注入（context_provider）与多插件工具注册（register_tools）
+    - 支持工具调用事件钩子（on_tool_event），便于外部追踪与 UI 展示
     - 内置情绪标签解析与低延迟流式切句，直接对接流式 TTS
     """
 
@@ -25,10 +27,11 @@ class VoiceAgent:
         model: str,
         system_prompt: str,
         temperature: float = 0.7,
-        max_tokens: int = 150,
+        max_tokens: int = 1024,
         max_history: int = 999,
         max_tool_steps: int = 99,
         timeout: float = 120.0,
+        on_tool_event: Callable[[dict[str, Any]], None] | None = None,
     ):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
@@ -39,6 +42,7 @@ class VoiceAgent:
         self.max_history = max_history
         self.max_tool_steps = max_tool_steps
         self.timeout = timeout
+        self.on_tool_event = on_tool_event
 
         self.history: list[dict[str, Any]] = []
         self._history_lock = threading.Lock()
@@ -68,6 +72,14 @@ class VoiceAgent:
     def clear_history(self):
         with self._history_lock:
             self.history.clear()
+
+    def _emit_tool_event(self, event: dict[str, Any]):
+        if self.on_tool_event is None:
+            return
+        try:
+            self.on_tool_event(event)
+        except Exception as e:
+            print(f"[Agent] on_tool_event 回调异常: {e}")
 
     def _build_system_prompt(self) -> str:
         parts = [self.system_prompt]
@@ -137,7 +149,7 @@ class VoiceAgent:
                     idx = tc.get("index", 0)
                     if idx not in tool_calls_map:
                         tool_calls_map[idx] = {
-                            "id": tc.get("id") or f"call_{idx}",
+                            "id": tc.get("id") or f"call_{int(time.time() * 1000)}_{idx}",
                             "type": "function",
                             "function": {"name": "", "arguments": ""},
                         }
@@ -253,12 +265,24 @@ class VoiceAgent:
 
                 messages.append({"role": "assistant", "content": None, "tool_calls": tool_calls})
                 for tc in tool_calls:
+                    call_id = tc["id"]
                     fn_name = tc["function"]["name"]
                     raw_args = tc["function"]["arguments"] or "{}"
                     try:
                         args = json.loads(raw_args)
                     except json.JSONDecodeError:
                         args = {}
+
+                    t_tool = time.time()
+                    ts_str = time.strftime("%H:%M:%S")
+                    self._emit_tool_event({
+                        "phase": "start",
+                        "call_id": call_id,
+                        "step": step + 1,
+                        "name": fn_name,
+                        "args": args,
+                        "ts": ts_str,
+                    })
 
                     executor = self._tool_executors.get(fn_name)
                     if executor is None:
@@ -268,9 +292,23 @@ class VoiceAgent:
                         result = executor(fn_name, args)
                         print(f"[Agent Tool] 返回 ({len(result)} chars)")
 
+                    elapsed_ms = int((time.time() - t_tool) * 1000)
+                    preview = result[:400] + ("..." if len(result) > 400 else "")
+                    self._emit_tool_event({
+                        "phase": "end",
+                        "call_id": call_id,
+                        "step": step + 1,
+                        "name": fn_name,
+                        "args": args,
+                        "elapsed_ms": elapsed_ms,
+                        "result_len": len(result),
+                        "result_preview": preview,
+                        "ts": ts_str,
+                    })
+
                     messages.append({
                         "role": "tool",
-                        "tool_call_id": tc["id"],
+                        "tool_call_id": call_id,
                         "content": result,
                     })
 

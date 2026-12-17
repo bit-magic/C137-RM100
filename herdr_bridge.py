@@ -4,12 +4,18 @@ import re
 import subprocess
 from typing import Any
 
-HERDR_BIN = os.getenv("HERDR_BIN", "herdr")
-HERDR_SESSION = os.getenv("HERDR_SESSION", "").strip()
-HERDR_MACHINE = os.getenv("HERDR_MACHINE", "").strip()
-HERDR_TIMEOUT = float(os.getenv("HERDR_TIMEOUT", "6.0"))
-
 ANSI_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+
+
+def _cfg(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
+
+def _timeout() -> float:
+    try:
+        return max(0.5, float(os.getenv("HERDR_TIMEOUT", "6.0")))
+    except ValueError:
+        return 6.0
 
 
 def _strip_ansi(text: str) -> str:
@@ -17,22 +23,34 @@ def _strip_ansi(text: str) -> str:
 
 
 def _base_cmd() -> list[str]:
-    cmd = [HERDR_BIN]
-    if HERDR_MACHINE:
-        cmd += ["--machine", HERDR_MACHINE]
-    elif HERDR_SESSION:
-        cmd += ["--session", HERDR_SESSION]
+    cmd = [_cfg("HERDR_BIN", "herdr") or "herdr"]
+    machine = _cfg("HERDR_MACHINE")
+    session = _cfg("HERDR_SESSION")
+    if machine:
+        cmd += ["--machine", machine]
+    elif session:
+        cmd += ["--session", session]
     return cmd
+
+
+def _validate_target(target: str, label: str = "target") -> str | None:
+    t = (target or "").strip()
+    if not t:
+        return f"{label} 不能为空"
+    if t.startswith("-"):
+        return f"非法的 {label}: {t}"
+    return None
 
 
 def _run(args: list[str]) -> tuple[bool, str]:
     cmd = _base_cmd() + args
+    timeout = _timeout()
     try:
         proc = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
-            timeout=HERDR_TIMEOUT,
+            timeout=timeout,
             check=False,
         )
         out = _strip_ansi(proc.stdout or "")
@@ -41,9 +59,9 @@ def _run(args: list[str]) -> tuple[bool, str]:
             return False, err or out or f"exit code {proc.returncode}"
         return True, out
     except FileNotFoundError:
-        return False, f"未找到命令: {HERDR_BIN}，请检查 PATH 或 .env 中的 HERDR_BIN"
+        return False, f"未找到命令: {cmd[0]}，请检查 PATH 或 .env 中的 HERDR_BIN"
     except subprocess.TimeoutExpired:
-        return False, f"执行超时 ({HERDR_TIMEOUT}s)"
+        return False, f"执行超时 ({timeout}s)"
     except Exception as e:
         return False, str(e)
 
@@ -65,8 +83,11 @@ def list_agents() -> str:
 def list_panes(workspace_id: str = "") -> str:
     """列出所有终端 pane（可选按 workspace_id 过滤，如 w1）"""
     args = ["pane", "list"]
-    if workspace_id:
-        args += ["--workspace", workspace_id]
+    ws = (workspace_id or "").strip()
+    if ws:
+        if ws.startswith("-"):
+            return f"非法的 workspace_id: {ws}"
+        args += ["--workspace", ws]
     ok, out = _run(args)
     if not ok:
         return f"查询 pane 失败: {out}"
@@ -75,6 +96,9 @@ def list_panes(workspace_id: str = "") -> str:
 
 def read_output(target: str, is_agent: bool = True, lines: int = 40) -> str:
     """读取 agent 或 pane 最近的终端输出（recent-unwrapped）"""
+    if err := _validate_target(target):
+        return err
+    target = target.strip()
     lines = max(10, min(int(lines), 120))
     prefix = ["agent", "read"] if is_agent else ["pane", "read"]
     ok, out = _run(prefix + [target, "--source", "recent-unwrapped", "--lines", str(lines)])
@@ -99,7 +123,13 @@ def read_output(target: str, is_agent: bool = True, lines: int = 40) -> str:
 
 def prompt_agent(target: str, text: str) -> str:
     """向空闲/就绪的 agent 提交新任务（不阻塞等待完成；若 agent 处于 blocked 会被拒绝）"""
-    ok, out = _run(["agent", "prompt", target, text])
+    if err := _validate_target(target):
+        return err
+    target = target.strip()
+    if not text:
+        return "任务内容不能为空"
+    safe_text = f" {text}" if text.startswith("-") else text
+    ok, out = _run(["agent", "prompt", target, safe_text])
     if not ok:
         return f"向 agent({target}) 发送任务失败: {out}"
     return f"已向 agent({target}) 提交任务。" + (f" 返回: {_trim_text(out, 300)}" if out else "")
@@ -107,17 +137,29 @@ def prompt_agent(target: str, text: str) -> str:
 
 def send_keys_to_agent(target: str, keys: list[str]) -> str:
     """向 agent 发送逻辑按键（用于 blocked 审批确认或中断，如 ['y', 'enter']、['esc']、['ctrl+c']）"""
+    if err := _validate_target(target):
+        return err
+    target = target.strip()
     if not keys:
         return "keys 不能为空"
-    ok, out = _run(["agent", "send-keys", target] + [str(k) for k in keys])
+    clean_keys = [str(k) for k in keys if str(k)]
+    if not clean_keys or any(k.startswith("--") for k in clean_keys):
+        return "包含非法的按键参数"
+    ok, out = _run(["agent", "send-keys", target] + clean_keys)
     if not ok:
         return f"向 agent({target}) 发送按键失败: {out}"
-    return f"已向 agent({target}) 发送按键: {' '.join(keys)}"
+    return f"已向 agent({target}) 发送按键: {' '.join(clean_keys)}"
 
 
 def run_pane_command(pane_id: str, command: str) -> str:
     """在普通 shell pane 中执行终端命令"""
-    ok, out = _run(["pane", "run", pane_id, command])
+    if err := _validate_target(pane_id, "pane_id"):
+        return err
+    pane_id = pane_id.strip()
+    if not command:
+        return "command 不能为空"
+    safe_cmd = f" {command}" if command.startswith("-") else command
+    ok, out = _run(["pane", "run", pane_id, safe_cmd])
     if not ok:
         return f"在 pane({pane_id}) 执行命令失败: {out}"
     return f"已在 pane({pane_id}) 提交命令: {command}"

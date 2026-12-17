@@ -3,11 +3,13 @@ import json
 import os
 import queue
 import re
+import ssl
 import subprocess
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import numpy as np
 import sherpa_onnx
@@ -45,6 +47,8 @@ load_env_file(os.path.join(BASE_DIR, ".env"))
 # ================= 1. 基础配置 =================
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8080"))
+SSL_CERT = os.getenv("SSL_CERT", "").strip()
+SSL_KEY = os.getenv("SSL_KEY", "").strip()
 DEFAULT_VOICE = os.getenv("DEFAULT_VOICE", "zh-CN-XiaoxiaoNeural")
 TTS_PRIMARY = os.getenv("TTS_PRIMARY", "melo").lower()
 HERDR_ENABLED = os.getenv("HERDR_ENABLED", "true").lower() == "true"
@@ -77,7 +81,65 @@ SYSTEM_PROMPT = os.getenv(
     "规则3：最终回复必须口语化、严格控制在40字以内，不要输出任何 XML/Markdown/代码，并在最开头加上 [normal]、[happy] 或 [thinking] 之一。",
 )
 
-# ================= 2. 组装通用 VoiceAgent =================
+asr_recognizer = None
+local_tts_engine = None
+sse_clients: list[queue.Queue] = []
+sse_lock = threading.Lock()
+
+# 最近 30 条工具调用历史（供 GET /debug/tools 回溯）
+tool_history: deque[dict] = deque(maxlen=30)
+tool_history_lock = threading.Lock()
+
+# 最近 60 条对话历史（供 GET /chat/history 回溯）
+chat_history: deque[dict] = deque(maxlen=60)
+chat_history_lock = threading.Lock()
+chat_seq = 0
+
+
+# ================= 2. SSE 广播与工具调用追踪 =================
+def append_chat_history(role: str, text: str, emotion: str = "normal", source: str = "chat") -> dict:
+    global chat_seq
+    with chat_history_lock:
+        chat_seq += 1
+        entry = {
+            "id": chat_seq,
+            "role": role,
+            "text": text,
+            "emotion": emotion,
+            "source": source,
+            "ts": time.strftime("%H:%M"),
+            "timestamp": int(time.time() * 1000),
+        }
+        chat_history.append(entry)
+        return dict(entry)
+
+
+def broadcast_sse(event_data: dict):
+    msg = json.dumps(event_data, ensure_ascii=False)
+    with sse_lock:
+        for q in list(sse_clients):
+            try:
+                q.put_nowait(msg)
+            except queue.Full:
+                pass
+
+
+def handle_tool_event(ev: dict):
+    with tool_history_lock:
+        call_id = ev.get("call_id")
+        updated = False
+        if call_id:
+            for item in tool_history:
+                if item.get("call_id") == call_id:
+                    item.update(ev)
+                    updated = True
+                    break
+        if not updated:
+            tool_history.append(dict(ev))
+    broadcast_sse({"type": "tool_call", **ev})
+
+
+# ================= 3. 组装通用 VoiceAgent =================
 voice_agent = VoiceAgent(
     base_url=os.getenv("LLM_BASE_URL", "https://api.siliconflow.cn/v1"),
     api_key=os.getenv("LLM_API_KEY", ""),
@@ -86,6 +148,8 @@ voice_agent = VoiceAgent(
     temperature=float(os.getenv("LLM_TEMPERATURE", "0.7")),
     max_tokens=int(os.getenv("LLM_MAX_TOKENS", "150")),
     max_history=int(os.getenv("MAX_HISTORY", "12")),
+    max_tool_steps=int(os.getenv("MAX_TOOL_STEPS", "2")),
+    on_tool_event=handle_tool_event,
 )
 
 
@@ -103,22 +167,6 @@ def _herdr_context_provider() -> str:
 if HERDR_ENABLED:
     voice_agent.register_tools(herdr_bridge.HERDR_TOOLS, herdr_bridge.execute_tool)
     voice_agent.add_context_provider(_herdr_context_provider)
-
-asr_recognizer = None
-local_tts_engine = None
-sse_clients: list[queue.Queue] = []
-sse_lock = threading.Lock()
-
-
-# ================= 3. SSE 广播与 Herdr 状态监控 =================
-def broadcast_sse(event_data: dict):
-    msg = json.dumps(event_data, ensure_ascii=False)
-    with sse_lock:
-        for q in list(sse_clients):
-            try:
-                q.put_nowait(msg)
-            except queue.Full:
-                pass
 
 
 def herdr_monitor_loop():
@@ -139,11 +187,13 @@ def herdr_monitor_loop():
                     if status == "blocked" and prev != "blocked":
                         text = f"{a['workspace']} 的 {a['agent']} 卡住了，等你确认。"
                         print(f"[Herdr Alert] {text} ({pid})")
-                        broadcast_sse({"type": "herdr_alert", "emotion": "thinking", "text": text, "pane_id": pid})
+                        entry = append_chat_history("assistant", text, emotion="thinking", source="herdr_alert")
+                        broadcast_sse({"type": "herdr_alert", "emotion": "thinking", "text": text, "pane_id": pid, **entry})
                     elif prev == "working" and status in ("done", "idle"):
                         text = f"{a['workspace']} 的 {a['agent']} 已经跑完了。"
                         print(f"[Herdr Alert] {text} ({pid})")
-                        broadcast_sse({"type": "herdr_alert", "emotion": "happy", "text": text, "pane_id": pid})
+                        entry = append_chat_history("assistant", text, emotion="happy", source="herdr_alert")
+                        broadcast_sse({"type": "herdr_alert", "emotion": "happy", "text": text, "pane_id": pid, **entry})
 
                 last_states[pid] = status
 
@@ -316,7 +366,58 @@ class RobotServerHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/events":
+        path = urlparse(self.path).path
+        static_files = {
+            "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
+            "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
+            "/icon.svg": ("icon.svg", "image/svg+xml"),
+            "/icon-180.png": ("icon-180.png", "image/png"),
+            "/icon-192.png": ("icon-192.png", "image/png"),
+            "/icon-512.png": ("icon-512.png", "image/png"),
+        }
+        if path in static_files:
+            fname, ctype = static_files[path]
+            fpath = os.path.join(BASE_DIR, fname)
+            if not os.path.exists(fpath):
+                self.send_json_error(404, f"{fname} not found")
+                return
+            with open(fpath, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            if fname == "sw.js":
+                self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/debug/tools":
+            with tool_history_lock:
+                items = list(tool_history)
+            body = json.dumps({"items": items}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/chat/history":
+            with chat_history_lock:
+                items = list(chat_history)
+            body = json.dumps({"items": items}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/events":
             self.send_response(200)
             self.send_cors_headers()
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -346,7 +447,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                         sse_clients.remove(client_q)
             return
 
-        if self.path in ("/", "/index.html", "/test.html"):
+        if path in ("/", "/index.html", "/test.html"):
             html_path = os.path.join(BASE_DIR, "index.html")
             if not os.path.exists(html_path):
                 html_path = os.path.join(BASE_DIR, "test.html")
@@ -383,6 +484,9 @@ class RobotServerHandler(BaseHTTPRequestHandler):
 
     def _stream_agent_audio(self, user_text: str, t0: float):
         """公共方法：将 Agent 流式输出实时合成为 PCM 并推给客户端"""
+        user_entry = append_chat_history("user", user_text)
+        broadcast_sse({"type": "chat_message", **user_entry})
+
         emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(user_text)
         emotion_ready.wait(timeout=15.0)
 
@@ -416,18 +520,23 @@ class RobotServerHandler(BaseHTTPRequestHandler):
 
         full_reply = "".join(reply_parts).strip()
         if full_reply:
+            ai_entry = append_chat_history("assistant", full_reply, emotion=emotion_box["emotion"])
             broadcast_sse({
                 "type": "llm_reply",
                 "emotion": emotion_box["emotion"],
                 "text": full_reply,
+                "id": ai_entry["id"],
+                "ts": ai_entry["ts"],
+                "timestamp": ai_entry["timestamp"],
             })
         print(f"[Chat] 流式结束 | 总耗时: {time.time() - t0:.2f}s | 总音频: {total_bytes} bytes\n")
 
     def do_POST(self):
+        path = urlparse(self.path).path
         content_len = int(self.headers.get("Content-Length", "0"))
         raw_body = self.rfile.read(content_len) if content_len > 0 else b""
 
-        if self.path == "/tts":
+        if path == "/tts":
             try:
                 data = json.loads(raw_body.decode("utf-8"))
                 text = str(data.get("text", "")).strip()
@@ -449,7 +558,7 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                 self.send_json_error(500, str(e))
             return
 
-        if self.path == "/chat/text":
+        if path == "/chat/text":
             t0 = time.time()
             try:
                 data = json.loads(raw_body.decode("utf-8"))
@@ -464,6 +573,9 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                     self._stream_agent_audio(user_text, t0)
                     return
 
+                user_entry = append_chat_history("user", user_text)
+                broadcast_sse({"type": "chat_message", **user_entry})
+
                 emotion_box, emotion_ready, sentence_q = voice_agent.start_chat(user_text)
                 emotion_ready.wait(timeout=15.0)
                 chunks = []
@@ -474,6 +586,17 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                     chunks.append(seg)
 
                 reply_text = "".join(chunks).strip()
+                if reply_text:
+                    ai_entry = append_chat_history("assistant", reply_text, emotion=emotion_box["emotion"])
+                    broadcast_sse({
+                        "type": "llm_reply",
+                        "emotion": emotion_box["emotion"],
+                        "text": reply_text,
+                        "id": ai_entry["id"],
+                        "ts": ai_entry["ts"],
+                        "timestamp": ai_entry["timestamp"],
+                    })
+
                 resp_body = json.dumps(
                     {
                         "user_text": user_text,
@@ -496,7 +619,21 @@ class RobotServerHandler(BaseHTTPRequestHandler):
                 self.send_json_error(500, str(e))
             return
 
-        if self.path == "/chat":
+        if path == "/chat/clear":
+            with chat_history_lock:
+                chat_history.clear()
+            voice_agent.clear_history()
+            broadcast_sse({"type": "chat_cleared"})
+            body = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(200)
+            self.send_cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if path == "/chat":
             if len(raw_body) < 44:
                 return self.send_json_error(400, "invalid wav audio")
 
@@ -531,8 +668,20 @@ if __name__ == "__main__":
         print("[Herdr] 后台状态监控已启动 (2.5s 轮询)")
 
     server = ThreadingHTTPServer((HOST, PORT), RobotServerHandler)
-    print(f"Robot streaming server running on http://{HOST}:{PORT}")
-    print(f"Web console: http://127.0.0.1:{PORT}/")
+    scheme = "http"
+    if SSL_CERT and SSL_KEY:
+        if os.path.exists(SSL_CERT) and os.path.exists(SSL_KEY):
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(certfile=SSL_CERT, keyfile=SSL_KEY)
+            server.socket = ctx.wrap_socket(server.socket, server_side=True)
+            scheme = "https"
+        else:
+            print(f"[SSL] 警告：未找到证书或私钥 ({SSL_CERT}, {SSL_KEY})，已回退为 HTTP")
+    elif SSL_CERT or SSL_KEY:
+        print("[SSL] 警告：SSL_CERT 与 SSL_KEY 需同时配置，已回退为 HTTP")
+
+    print(f"Robot streaming server running on {scheme}://{HOST}:{PORT}")
+    print(f"Web console: {scheme}://127.0.0.1:{PORT}/")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
