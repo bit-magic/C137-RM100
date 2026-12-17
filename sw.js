@@ -1,4 +1,4 @@
-const CACHE_NAME = "esp32-voice-v4";
+const CACHE_NAME = "esp32-voice-v7";
 const SHELL_ASSETS = [
     "/",
     "/manifest.json",

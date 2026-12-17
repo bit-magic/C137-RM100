@@ -5,12 +5,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>ESP32 语音助手</title>
+  <title>C137-RM100</title>
   <meta name="theme-color" content="#090c12" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="语音助手" />
+  <meta name="apple-mobile-web-app-title" content="C137-RM100" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
@@ -28,11 +28,13 @@
       --coral: #fb7185;
       --ok: #34d399;
       --warn: #fbbf24;
+      --gold: #facc15;
       --danger: #f87171;
       --tool: #a78bfa;
       --radius: 10px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --voice-level: 0;
       --vvh: 100dvh;
       --vvt: 0px;
     }
@@ -76,8 +78,12 @@
       }
 
       .pixel-face {
-        padding: 20px 34px;
-        gap: 16px;
+        padding: 16px 28px;
+      }
+
+      .morty-svg {
+        width: 164px;
+        height: 120px;
       }
     }
 
@@ -302,13 +308,12 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 26px;
-      padding: 36px 46px;
+      padding: 28px 38px;
       background: #000;
       border: 2px solid #1e293b;
       border-radius: 22px;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 28px rgba(56, 189, 248, 0.08);
-      transition: border-color 0.25s, box-shadow 0.25s, padding 0.2s, gap 0.2s;
+      transition: border-color 0.25s, box-shadow 0.25s, padding 0.2s;
       cursor: pointer;
       flex-shrink: 0;
     }
@@ -319,7 +324,6 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: inherit;
       transition: transform 0.34s var(--ease);
     }
 
@@ -331,10 +335,27 @@
       z-index: 0;
       opacity: 0;
       background-color: rgba(56, 189, 248, 0.09);
-      -webkit-mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 42%, transparent 74%);
-      mask-image: radial-gradient(ellipse 70% 58% at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 42%, transparent 74%);
+      -webkit-mask-image: radial-gradient(ellipse 72% 60% at 50% 48%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.25) 45%, transparent 74%);
+      mask-image: radial-gradient(ellipse 72% 60% at 50% 48%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.25) 45%, transparent 74%);
       transform: scale(0.92);
-      transition: opacity 0.55s var(--ease), background-color 0.55s ease, transform 0.55s var(--ease);
+      transition: opacity 0.45s var(--ease), background-color 0.45s ease, transform 0.45s var(--ease);
+    }
+
+    /* OLED 极细水平扫描线 */
+    .pixel-face::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.22) 0px,
+        rgba(0, 0, 0, 0.22) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.35;
     }
 
     .pixel-face>* {
@@ -343,8 +364,7 @@
     }
 
     #simpleView.chat-open .pixel-face {
-      padding: 20px 34px;
-      gap: 16px;
+      padding: 14px 28px;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(56, 189, 248, 0.04);
     }
 
@@ -353,126 +373,255 @@
       transform: scale(0.92);
     }
 
-    .eyes {
-      display: flex;
-      gap: 42px;
-      align-items: center;
-      height: 56px;
+    /* 方案 A 打磨版：复古硬件邪恶莫蒂 */
+    .morty-svg {
+      width: 224px;
+      height: 164px;
+      overflow: visible;
+      filter: drop-shadow(0 0 9px rgba(56, 189, 248, 0.42));
+      transition: width 0.25s var(--ease), height 0.25s var(--ease), filter 0.3s ease;
     }
 
-    .eye {
-      width: 38px;
-      height: 48px;
-      background: var(--accent);
-      border-radius: 7px;
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.5);
-      transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-      animation: blink 4.2s infinite;
+    #simpleView.chat-open .morty-svg {
+      width: 156px;
+      height: 114px;
     }
 
-    .mouth-wrap {
-      height: 18px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
+    .em-stroke {
+      stroke: var(--accent);
+      transition: stroke 0.25s ease;
     }
 
-    .mouth {
-      width: 28px;
-      height: 5px;
-      background: rgba(56, 189, 248, 0.45);
-      border-radius: 2px;
-      transition: all 0.2s;
+    .em-fill {
+      fill: var(--accent);
+      transition: fill 0.25s ease;
     }
 
-    /* 像素眼状态联动 */
+    .em-strap {
+      transition: opacity 0.25s ease;
+    }
+
+    .em-patch-bg {
+      fill: #070a10;
+      stroke: #475569;
+      stroke-width: 3.2;
+      transition: stroke 0.25s ease;
+    }
+
+    .em-patch-pulse {
+      fill: none;
+      stroke: var(--coral);
+      stroke-width: 2;
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: opacity 0.25s ease;
+    }
+
+    .em-circuit {
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .em-eye-group {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: lazyBlink 5.6s infinite;
+    }
+
+    .em-lid-clip-rect,
+    .em-lid-line {
+      transition: transform 0.28s var(--ease);
+    }
+
+    .em-pupil {
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: transform 0.25s var(--ease);
+    }
+
+    .em-mouth-group {
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .em-mouth-rest {
+      opacity: 1;
+      transition: opacity 0.14s ease;
+    }
+
+    .em-mouth-smirk {
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+
+    .em-mouth-talk {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: 50% 45%;
+      transition: opacity 0.12s ease, transform 0.22s var(--ease);
+    }
+
+    .em-mouth-talk-scale {
+      transform-box: fill-box;
+      transform-origin: 50% 12%;
+      transform: scaleY(0.2);
+      will-change: transform;
+    }
+
+    .em-mouth-cavity {
+      fill: #04070d;
+    }
+
+    .em-mouth-bar {
+      stroke: var(--accent);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      opacity: 0.45;
+      transition: stroke 0.25s ease;
+    }
+
+    .em-mouth-outline {
+      vector-effect: non-scaling-stroke;
+    }
+
+    /* 邪恶莫蒂 5 种状态与情绪微表情联动 */
     [data-state="listening"] .pixel-face {
       border-color: rgba(251, 113, 133, 0.4);
     }
 
     [data-state="listening"] .pixel-face::before {
-      opacity: 1;
-      background-color: rgba(251, 113, 133, 0.095);
+      opacity: calc(0.75 + var(--voice-level) * 0.25);
+      background-color: rgba(251, 113, 133, 0.14);
       transform: scale(1);
     }
 
-    [data-state="listening"] .eye {
-      background: var(--coral);
-      box-shadow: 0 0 18px rgba(251, 113, 133, 0.6);
-      height: 52px;
+    [data-state="listening"] .morty-svg {
+      filter: drop-shadow(0 0 11px rgba(251, 113, 133, 0.52));
+    }
+
+    [data-state="listening"] .em-stroke {
+      stroke: var(--coral);
+    }
+
+    [data-state="listening"] .em-fill {
+      fill: var(--coral);
+    }
+
+    [data-state="listening"] .em-eye-group {
       animation: none;
     }
 
-    [data-state="listening"] .mouth {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--coral);
-      animation: pulseScale 0.5s infinite alternate;
+    [data-state="listening"] .em-lid-clip-rect,
+    [data-state="listening"] .em-lid-line {
+      transform: translateY(-6px);
+    }
+
+    [data-state="listening"] .em-pupil {
+      transform: scale(1.12);
+    }
+
+    [data-state="listening"] .em-patch-bg {
+      stroke: rgba(251, 113, 133, 0.55);
+    }
+
+    [data-state="listening"] .em-patch-pulse {
+      opacity: calc(0.25 + var(--voice-level) * 0.65);
+      transform: scale(calc(1 + var(--voice-level) * 0.12));
     }
 
     [data-state="thinking"] .pixel-face {
-      border-color: rgba(251, 191, 36, 0.35);
+      border-color: rgba(250, 204, 21, 0.35);
     }
 
     [data-state="thinking"] .pixel-face::before {
       opacity: 1;
-      background-color: rgba(251, 191, 36, 0.085);
+      background-color: rgba(250, 204, 21, 0.105);
       transform: scale(1);
     }
 
-    [data-state="thinking"] .eye {
-      background: var(--warn);
-      box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
-      height: 16px;
-      animation: eyeLook 1.2s ease-in-out infinite;
+    [data-state="thinking"] .morty-svg {
+      filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.45));
     }
 
-    [data-state="thinking"] .mouth {
-      width: 18px;
-      background: var(--warn);
+    [data-state="thinking"] .em-stroke {
+      stroke: var(--gold);
+    }
+
+    [data-state="thinking"] .em-fill {
+      fill: var(--gold);
+    }
+
+    [data-state="thinking"] .em-eye-group {
+      animation: none;
+    }
+
+    [data-state="thinking"] .em-lid-clip-rect,
+    [data-state="thinking"] .em-lid-line {
+      transform: translateY(5px);
+    }
+
+    [data-state="thinking"] .em-pupil {
+      animation: coldScan 2s ease-in-out infinite;
     }
 
     [data-state="tooling"] .pixel-face {
-      border-color: rgba(167, 139, 250, 0.5);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 32px rgba(167, 139, 250, 0.16);
+      border-color: rgba(250, 204, 21, 0.48);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 0 30px rgba(250, 204, 21, 0.14);
     }
 
     [data-state="tooling"] .pixel-face::before {
       opacity: 1;
-      background-color: rgba(167, 139, 250, 0.105);
+      background-color: rgba(250, 204, 21, 0.15);
       transform: scale(1);
     }
 
-    [data-state="tooling"] .eye {
-      background: var(--tool);
-      box-shadow: 0 0 18px rgba(167, 139, 250, 0.65);
-      height: 30px;
-      border-radius: 5px;
-      animation: toolCompute 0.45s steps(2) infinite;
+    [data-state="tooling"] .morty-svg {
+      filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.58));
     }
 
-    [data-state="tooling"] .eye:nth-child(2) {
-      animation-delay: 0.22s;
+    [data-state="tooling"] .em-stroke {
+      stroke: var(--gold);
     }
 
-    [data-state="tooling"] .mouth {
-      width: 34px;
-      height: 5px;
-      background: var(--tool);
-      animation: toolBar 0.6s ease-in-out infinite alternate;
+    [data-state="tooling"] .em-fill {
+      fill: var(--gold);
+    }
+
+    [data-state="tooling"] .em-eye-group {
+      animation: none;
+    }
+
+    [data-state="tooling"] .em-patch-bg {
+      stroke: rgba(250, 204, 21, 0.72);
+    }
+
+    [data-state="tooling"] .em-circuit {
+      opacity: 1;
+      animation: circuitPulse 0.9s ease-in-out infinite alternate;
+    }
+
+    [data-state="tooling"] .em-pupil {
+      animation: spinSlow 2.2s linear infinite;
     }
 
     [data-state="speaking"] .pixel-face::before {
       opacity: 1;
-      background-color: rgba(56, 189, 248, 0.09);
+      background-color: rgba(56, 189, 248, 0.115);
       transform: scale(1);
     }
 
-    [data-state="speaking"] .mouth {
-      background: var(--accent);
-      animation: mouthTalk 0.22s steps(2) infinite;
+    [data-state="speaking"] .em-mouth-rest {
+      opacity: 0;
+    }
+
+    [data-state="speaking"] .em-mouth-talk {
+      opacity: 1;
+      transform: rotate(-3deg);
+    }
+
+    [data-state="speaking"] .em-mouth-talk-scale {
+      transform: scaleY(calc(0.22 + var(--voice-level) * 1.15)) scaleX(calc(0.96 + var(--voice-level) * 0.1));
     }
 
     [data-state="speaking"][data-emotion="happy"] .pixel-face {
@@ -481,54 +630,63 @@
 
     [data-state="speaking"][data-emotion="happy"] .pixel-face::before {
       opacity: 1;
-      background-color: rgba(52, 211, 153, 0.105);
+      background-color: rgba(52, 211, 153, 0.125);
       transform: scale(1.02);
     }
 
-    [data-state="speaking"][data-emotion="happy"] .eye {
-      background: var(--ok);
-      box-shadow: 0 0 18px rgba(52, 211, 153, 0.55);
-      height: 24px;
-      border-radius: 20px 20px 4px 4px;
-      animation: none;
+    [data-state="speaking"][data-emotion="happy"] .morty-svg {
+      filter: drop-shadow(0 0 10px rgba(52, 211, 153, 0.48));
     }
 
-    [data-state="speaking"][data-emotion="happy"] .mouth {
-      background: var(--ok);
+    [data-state="speaking"][data-emotion="happy"] .em-stroke,
+    [data-state="speaking"][data-emotion="happy"] .em-mouth-bar {
+      stroke: var(--ok);
+    }
+
+    [data-state="speaking"][data-emotion="happy"] .em-fill {
+      fill: var(--ok);
+    }
+
+    [data-state="speaking"][data-emotion="happy"] .em-mouth-talk {
+      transform: rotate(-7deg) translateY(-1px);
     }
 
     [data-state="speaking"][data-emotion="thinking"] .pixel-face::before {
       opacity: 1;
-      background-color: rgba(251, 191, 36, 0.09);
+      background-color: rgba(250, 204, 21, 0.105);
       transform: scale(1);
     }
 
-    [data-state="speaking"][data-emotion="thinking"] .eye {
-      background: var(--warn);
-      box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
+    [data-state="speaking"][data-emotion="thinking"] .morty-svg {
+      filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.45));
     }
 
-    [data-state="speaking"][data-emotion="thinking"] .mouth {
-      background: var(--warn);
+    [data-state="speaking"][data-emotion="thinking"] .em-stroke,
+    [data-state="speaking"][data-emotion="thinking"] .em-mouth-bar {
+      stroke: var(--gold);
     }
 
-    @keyframes blink {
+    [data-state="speaking"][data-emotion="thinking"] .em-fill {
+      fill: var(--gold);
+    }
 
-      0%,
-      94%,
-      100% {
+    [data-state="speaking"][data-emotion="thinking"] .em-lid-clip-rect,
+    [data-state="speaking"][data-emotion="thinking"] .em-lid-line {
+      transform: translateY(3px);
+    }
+
+    @keyframes lazyBlink {
+      0%, 92%, 100% {
         transform: scaleY(1);
       }
 
-      97% {
-        transform: scaleY(0.1);
+      96% {
+        transform: scaleY(0.08);
       }
     }
 
-    @keyframes eyeLook {
-
-      0%,
-      100% {
+    @keyframes coldScan {
+      0%, 100% {
         transform: translateX(-7px);
       }
 
@@ -537,20 +695,23 @@
       }
     }
 
-    @keyframes mouthTalk {
-      0% {
-        height: 5px;
-        width: 24px;
+    @keyframes spinSlow {
+      from {
+        transform: rotate(0deg);
       }
 
-      50% {
-        height: 15px;
-        width: 34px;
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @keyframes circuitPulse {
+      from {
+        opacity: 0.4;
       }
 
-      100% {
-        height: 8px;
-        width: 20px;
+      to {
+        opacity: 1;
       }
     }
 
@@ -561,35 +722,6 @@
 
       to {
         transform: scale(1.18);
-      }
-    }
-
-    @keyframes toolCompute {
-      0% {
-        transform: scaleY(1);
-        opacity: 1;
-      }
-
-      50% {
-        transform: scaleY(0.45);
-        opacity: 0.65;
-      }
-
-      100% {
-        transform: scaleY(1);
-        opacity: 1;
-      }
-    }
-
-    @keyframes toolBar {
-      from {
-        width: 14px;
-        opacity: 0.5;
-      }
-
-      to {
-        width: 40px;
-        opacity: 1;
       }
     }
 
@@ -996,40 +1128,14 @@
         transform: scale(0.46) translateY(0);
       }
 
-      .eyes {
-        height: 64px;
-        gap: 48px;
+      body.kb-active #simpleView.chat-open .em-strap {
+        opacity: 0;
       }
 
-      .eye {
-        width: 44px;
-        height: 54px;
-        border-radius: 9px;
-      }
-
-      [data-state="listening"] .eye {
-        height: 58px;
-      }
-
-      [data-state="thinking"] .eye {
-        height: 16px;
-      }
-
-      [data-state="tooling"] .eye {
-        height: 32px;
-      }
-
-      [data-state="speaking"][data-emotion="happy"] .eye {
-        height: 26px;
-      }
-
-      .mouth-wrap {
-        height: 20px;
-      }
-
-      .mouth {
-        width: 32px;
-        height: 5px;
+      .morty-svg,
+      #simpleView.chat-open .morty-svg {
+        width: 240px;
+        height: 176px;
       }
 
       .subtitle-box {
@@ -1588,7 +1694,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="status-dot"></div>
-      <h1>ESP32 语音助手</h1>
+      <h1>C137-RM100</h1>
     </div>
     <div class="mode-switch">
       <button id="btnModeSimple" class="active" onclick="setMode('simple')">极简对话</button>
@@ -1622,13 +1728,77 @@
     <div class="simple-hero" id="simpleHero">
       <div class="pixel-face" onclick="toggleRecord()" title="点击对话 / 打断">
         <div class="face-rig">
-          <div class="eyes">
-            <div class="eye"></div>
-            <div class="eye"></div>
-          </div>
-          <div class="mouth-wrap">
-            <div class="mouth"></div>
-          </div>
+          <svg class="morty-svg" viewBox="0 0 240 176" fill="none" aria-hidden="true">
+            <defs>
+              <!-- 绑带两端渐隐渐变 -->
+              <linearGradient id="strapGrad" x1="0" y1="36" x2="128" y2="112" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#475569" stop-opacity="0" />
+                <stop offset="28%" stop-color="#475569" stop-opacity="0.85" />
+                <stop offset="76%" stop-color="#475569" stop-opacity="0.85" />
+                <stop offset="100%" stop-color="#475569" stop-opacity="0" />
+              </linearGradient>
+
+              <!-- 右眼 clipPath：透明裁切掉上眼睑以上 -->
+              <clipPath id="evilEyeClip">
+                <rect class="em-lid-clip-rect" x="122" y="61" width="76" height="60" />
+              </clipPath>
+
+              <!-- 眼罩内部电路裁切 -->
+              <clipPath id="patchClip">
+                <circle cx="80" cy="76" r="28" />
+              </clipPath>
+            </defs>
+
+            <!-- 渐隐斜绑带 -->
+            <line class="em-strap" x1="8" y1="38" x2="128" y2="108" stroke="url(#strapGrad)" stroke-width="4.2"
+              stroke-linecap="round" />
+
+            <!-- 左侧：黑色独眼罩与聆听边缘脉冲 -->
+            <circle class="em-patch-pulse" cx="80" cy="76" r="35" />
+            <circle class="em-patch-bg" cx="80" cy="76" r="31" />
+            <path d="M62 63 Q76 54 92 59" stroke="rgba(148,163,184,0.16)" stroke-width="2" stroke-linecap="round" />
+
+            <!-- 眼罩下隐藏的发射器电路（tooling 态亮起） -->
+            <g class="em-circuit" clip-path="url(#patchClip)">
+              <path d="M52 66 H68 L74 72 H88 L94 66 H108" stroke="rgba(250,204,21,0.35)" stroke-width="1.5" />
+              <path d="M52 86 H66 L72 80 H90 L96 86 H108" stroke="rgba(250,204,21,0.35)" stroke-width="1.5" />
+              <path d="M56 76 H66 L71 67 L78 85 L84 71 L89 76 H104" stroke="#facc15" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="80" cy="76" r="2.6" fill="#facc15" />
+            </g>
+
+            <!-- 右侧：半睁冷漠发光眼 -->
+            <g class="em-eye-group">
+              <g clip-path="url(#evilEyeClip)">
+                <circle class="em-stroke" cx="160" cy="76" r="31" stroke-width="4" />
+                <!-- 标志性不规则星形瞳孔 -->
+                <path class="em-fill em-pupil"
+                  d="M160 70 l1.8 5.2 5.2-1.4 -3.6 4.2 3.6 4 -5.2-1.4 -1.8 5.4 -1.8-5.4 -5.2 1.4 3.6-4 -3.6-4.2 5.2 1.4z" />
+              </g>
+              <!-- 半眯上眼睑线条 -->
+              <path class="em-stroke em-lid-line" d="M129 62 Q160 68 191 62" stroke-width="3.6" stroke-linecap="round" />
+            </g>
+
+            <!-- 嘴部（静止冷酷平嘴 / 播报时随 --voice-level 真实张合） -->
+            <g class="em-mouth-group">
+              <g class="em-mouth-rest">
+                <path class="em-stroke em-mouth-normal" d="M98 136 Q120 137 142 132" stroke-width="4"
+                  stroke-linecap="round" />
+                <path class="em-stroke em-mouth-smirk" d="M96 138 Q122 140 146 125" stroke-width="4"
+                  stroke-linecap="round" />
+              </g>
+              <g class="em-mouth-talk">
+                <g class="em-mouth-talk-scale">
+                  <path class="em-mouth-cavity"
+                    d="M97 132 Q120 130 143 132 Q145 151 120 152 Q95 151 97 132 Z" />
+                  <path class="em-mouth-bar" d="M107 143 Q120 145 133 143" fill="none" />
+                  <path class="em-stroke em-mouth-outline"
+                    d="M97 132 Q120 130 143 132 Q145 151 120 152 Q95 151 97 132 Z"
+                    stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" />
+                </g>
+              </g>
+            </g>
+          </svg>
         </div>
       </div>
 
@@ -1914,10 +2084,79 @@
       speaking: "SPEAKING"
     };
 
+    let playCtx = null;
+    let playAnalyser = null;
+    let recAnalyser = null;
+    let voiceMeterRaf = 0;
+    let voiceMeterBuf = new Uint8Array(512);
+    let smoothedVoiceLevel = 0;
+
+    function setVoiceLevel(v) {
+      const clamped = Math.max(0, Math.min(1, Number(v) || 0));
+      document.documentElement.style.setProperty("--voice-level", clamped.toFixed(3));
+    }
+
+    function sampleAnalyserRms(analyser) {
+      if (!analyser) return 0;
+      if (voiceMeterBuf.length !== analyser.fftSize) {
+        voiceMeterBuf = new Uint8Array(analyser.fftSize);
+      }
+      analyser.getByteTimeDomainData(voiceMeterBuf);
+      let sumSq = 0;
+      let peak = 0;
+      for (let i = 0; i < voiceMeterBuf.length; i++) {
+        const s = Math.abs((voiceMeterBuf[i] - 128) / 128);
+        sumSq += s * s;
+        if (s > peak) peak = s;
+      }
+      const rms = Math.sqrt(sumSq / voiceMeterBuf.length);
+      const energy = rms * 0.65 + peak * 0.35;
+      if (energy < 0.015) return 0;
+      const normalized = Math.min(1, (energy - 0.015) * 6.5);
+      return Math.pow(normalized, 0.7);
+    }
+
+    function stopVoiceMeter() {
+      if (voiceMeterRaf) {
+        cancelAnimationFrame(voiceMeterRaf);
+        voiceMeterRaf = 0;
+      }
+      smoothedVoiceLevel = 0;
+      setVoiceLevel(0);
+    }
+
+    function startVoiceMeter() {
+      if (voiceMeterRaf) return;
+      const tick = () => {
+        const state = document.body.dataset.state;
+        const activeRec = typeof isRecording !== "undefined" && isRecording && recAnalyser && state === "listening";
+        const activePlay = typeof activeSources !== "undefined" && activeSources.length > 0 && playAnalyser && state === "speaking";
+        if (!activeRec && !activePlay) {
+          if ((typeof isRecording === "undefined" || !isRecording) && (typeof activeSources === "undefined" || activeSources.length === 0)) {
+            stopVoiceMeter();
+            return;
+          }
+          smoothedVoiceLevel *= 0.68;
+          setVoiceLevel(smoothedVoiceLevel < 0.01 ? 0 : smoothedVoiceLevel);
+          voiceMeterRaf = requestAnimationFrame(tick);
+          return;
+        }
+        const target = sampleAnalyserRms(activeRec ? recAnalyser : playAnalyser);
+        const alpha = target > smoothedVoiceLevel ? 0.65 : 0.32;
+        smoothedVoiceLevel = smoothedVoiceLevel * (1 - alpha) + target * alpha;
+        setVoiceLevel(smoothedVoiceLevel < 0.01 ? 0 : smoothedVoiceLevel);
+        voiceMeterRaf = requestAnimationFrame(tick);
+      };
+      voiceMeterRaf = requestAnimationFrame(tick);
+    }
+
     function setAppState(state, label, subText) {
       document.body.dataset.state = state;
       if (state === "idle") {
         document.body.dataset.emotion = "normal";
+      }
+      if (state !== "listening" && state !== "speaking") {
+        stopVoiceMeter();
       }
       const mTag = document.getElementById("mobileStateTag");
       if (mTag) mTag.textContent = mobileStateLabels[state] || state.toUpperCase();
@@ -2259,7 +2498,6 @@
     }
 
     // ================= Web Audio 播放器 =================
-    let playCtx = null;
     let nextPlayTime = 0;
     let activeSources = [];
     let currentAbort = null;
@@ -2278,6 +2516,13 @@
       if (!isRecording) setAudioSessionType("playback");
       if (!playCtx) {
         playCtx = new (window.AudioContext || window.webkitAudioContext)();
+        try {
+          playAnalyser = playCtx.createAnalyser();
+          playAnalyser.fftSize = 512;
+          playAnalyser.connect(playCtx.destination);
+        } catch {
+          playAnalyser = null;
+        }
       }
       if (playCtx.state !== "running") {
         playCtx.resume().catch(() => { });
@@ -2297,6 +2542,7 @@
       activeSources.forEach(s => { try { s.stop(); } catch { } });
       activeSources = [];
       if (playCtx) nextPlayTime = playCtx.currentTime;
+      if (!isRecording) stopVoiceMeter();
       waveLabel.textContent = "IDLE";
       drawIdleWave();
       if (!silent && !isRecording) {
@@ -2327,7 +2573,7 @@
       audioBuf.copyToChannel(float32, 0);
       const src = playCtx.createBufferSource();
       src.buffer = audioBuf;
-      src.connect(playCtx.destination);
+      src.connect(playAnalyser || playCtx.destination);
       src.onended = () => {
         activeSources = activeSources.filter(item => item !== src);
         if (activeSources.length === 0 && !isRecording && !isStreamingAudio && document.body.dataset.state === "speaking") {
@@ -2340,6 +2586,7 @@
       const startAt = Math.max(playCtx.currentTime, nextPlayTime);
       src.start(startAt);
       activeSources.push(src);
+      startVoiceMeter();
       nextPlayTime = startAt + audioBuf.duration;
       return true;
     }
@@ -2404,6 +2651,10 @@
     }
 
     async function cleanupRecordingResources() {
+      if (recAnalyser) {
+        try { recAnalyser.disconnect(); } catch { }
+        recAnalyser = null;
+      }
       if (recNode) {
         try { recNode.disconnect(); } catch { }
         recNode.onaudioprocess = null;
@@ -2417,6 +2668,7 @@
         try { await recCtx.close(); } catch { }
         recCtx = null;
       }
+      if (activeSources.length === 0) stopVoiceMeter();
       setAudioSessionType("playback");
     }
 
@@ -2448,6 +2700,14 @@
           drawWave(data, "#fb7185");
         };
         source.connect(recNode);
+        try {
+          recAnalyser = recCtx.createAnalyser();
+          recAnalyser.fftSize = 512;
+          source.connect(recAnalyser);
+          recAnalyser.connect(zeroGain);
+        } catch {
+          recAnalyser = null;
+        }
         recNode.connect(zeroGain);
         zeroGain.connect(recCtx.destination);
 
@@ -2457,6 +2717,7 @@
         btn.classList.add("recording");
         waveLabel.textContent = "RECORDING";
         setAppState("listening", "录音中...", "正在聆听…");
+        startVoiceMeter();
         log(`开始录音 (${recCtx.sampleRate}Hz)`);
       } catch (e) {
         await cleanupRecordingResources();
