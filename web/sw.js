@@ -1,4 +1,4 @@
-const CACHE_NAME = "esp32-voice-v8";
+const CACHE_NAME = "esp32-voice-v9";
 const SHELL_ASSETS = [
     "/",
     "/manifest.json",
@@ -30,6 +30,8 @@ self.addEventListener("fetch", (e) => {
         url.origin !== self.location.origin ||
         e.request.method !== "GET" ||
         url.pathname.startsWith("/events") ||
+        url.pathname.startsWith("/agui/") ||
+        url.pathname.startsWith("/agent/") ||
         url.pathname.startsWith("/debug/") ||
         url.pathname.startsWith("/push/") ||
         url.pathname.startsWith("/chat/")

@@ -20,8 +20,9 @@ except ImportError:  # pragma: no cover - optional fallback when deps missing
     webpush = None
     PUSH_AVAILABLE = False
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
+from core import DATA_DIR, ROOT_DIR
+
+BASE_DIR = ROOT_DIR
 VAPID_FILE = os.path.join(DATA_DIR, "vapid_keys.json")
 SUBS_FILE = os.path.join(DATA_DIR, "push_subscriptions.json")
 

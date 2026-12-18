@@ -195,7 +195,6 @@
     }
 
     .mobile-mode-btn,
-    .simple-top-actions,
     .mobile-status-pill {
       display: none;
     }
@@ -243,18 +242,10 @@
       background: var(--accent);
     }
 
-    body.mode-simple .simple-top-actions {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      pointer-events: auto;
-    }
-
     body.mode-simple .mobile-mode-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      position: relative;
       width: 36px;
       height: 36px;
       border-radius: 50%;
@@ -264,25 +255,6 @@
       pointer-events: auto;
       cursor: pointer;
       transition: color 0.2s ease, background 0.2s ease, transform 0.12s;
-    }
-
-    body.mode-simple .mobile-push-btn.is-on {
-      color: rgba(52, 211, 153, 0.85);
-    }
-
-    body.mode-simple .mobile-push-btn.is-warn {
-      color: rgba(251, 191, 36, 0.65);
-    }
-
-    body.mode-simple .mobile-push-btn.is-on::after {
-      content: "";
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--ok);
     }
 
     body.mode-simple .mobile-mode-btn:hover,
@@ -872,6 +844,99 @@
       align-items: center;
       flex-shrink: 0;
       background: var(--bg);
+    }
+
+    /* 仅未开启推送时显示的一次性轻提示小胶囊 */
+    .push-nudge-pill {
+      display: none;
+      align-items: center;
+      gap: 2px;
+      margin-bottom: 12px;
+      padding: 3px 4px 3px 10px;
+      border-radius: 999px;
+      background: rgba(19, 26, 38, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: var(--muted);
+    }
+
+    .push-nudge-pill.show {
+      display: inline-flex;
+    }
+
+    #simpleView.chat-open .push-nudge-pill,
+    body.kb-active .push-nudge-pill {
+      display: none;
+    }
+
+    .push-nudge-action,
+    .push-nudge-close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      padding: 0;
+      transition: color 0.15s;
+    }
+
+    .push-nudge-action {
+      gap: 6px;
+      font-size: 11.5px;
+      padding: 3px 4px;
+    }
+
+    .push-nudge-action:hover,
+    .push-nudge-close:hover {
+      color: var(--text);
+    }
+
+    .push-nudge-close {
+      width: 22px;
+      height: 22px;
+      justify-content: center;
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0.7;
+    }
+
+    .perm-banner {
+      display: none;
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(250, 204, 21, 0.08);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      gap: 8px;
+      flex-direction: column;
+    }
+
+    .perm-banner.show {
+      display: flex;
+    }
+
+    .perm-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+
+    .perm-title {
+      flex: 1;
+      min-width: 160px;
+      word-break: break-word;
+    }
+
+    .perm-actions {
+      display: inline-flex;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .simple-actions {
@@ -1526,6 +1591,49 @@
       margin-bottom: 14px;
     }
 
+    .driver-panel {
+      margin-bottom: 14px;
+    }
+
+    .driver-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    .driver-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .driver-field input,
+    .driver-field select {
+      width: 100%;
+    }
+
+    .driver-acp-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #06090f;
+      border: 1px solid var(--border);
+    }
+
+    .driver-acp-box.dimmed {
+      opacity: 0.55;
+    }
+
+    .chip.installed {
+      color: var(--text);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
     .push-row {
       display: flex;
       justify-content: space-between;
@@ -1846,31 +1954,21 @@
       <span class="m-dot"></span>
       <span id="mobileStateTag">IDLE</span>
     </div>
-    <div class="simple-top-actions">
-      <button type="button" id="mobilePushBtn" class="mobile-mode-btn mobile-push-btn" onclick="quickTogglePush()"
-        aria-label="后台推送通知" title="开启后台推送通知">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-        </svg>
-      </button>
-      <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台"
-        title="调试台">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <line x1="4" y1="21" x2="4" y2="14" />
-          <line x1="4" y1="10" x2="4" y2="3" />
-          <line x1="12" y1="21" x2="12" y2="12" />
-          <line x1="12" y1="8" x2="12" y2="3" />
-          <line x1="20" y1="21" x2="20" y2="16" />
-          <line x1="20" y1="12" x2="20" y2="3" />
-          <line x1="1" y1="14" x2="7" y2="14" />
-          <line x1="9" y1="8" x2="15" y2="8" />
-          <line x1="17" y1="16" x2="23" y2="16" />
-        </svg>
-      </button>
-    </div>
+    <button type="button" id="mobileDebugBtn" class="mobile-mode-btn" onclick="setMode('debug')" aria-label="切换到调试台"
+      title="调试台">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="21" x2="4" y2="14" />
+        <line x1="4" y1="10" x2="4" y2="3" />
+        <line x1="12" y1="21" x2="12" y2="12" />
+        <line x1="12" y1="8" x2="12" y2="3" />
+        <line x1="20" y1="21" x2="20" y2="16" />
+        <line x1="20" y1="12" x2="20" y2="3" />
+        <line x1="1" y1="14" x2="7" y2="14" />
+        <line x1="9" y1="8" x2="15" y2="8" />
+        <line x1="17" y1="16" x2="23" y2="16" />
+      </svg>
+    </button>
   </header>
 
   <!-- 视图 1：极简对话模式 -->
@@ -1972,6 +2070,20 @@
       </section>
 
       <div class="simple-input-dock">
+        <div class="perm-banner" id="simplePermBanner"></div>
+        <div class="push-nudge-pill" id="pushNudgePill">
+          <button type="button" class="push-nudge-action" onclick="acceptPushNudge()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span>开启后台提醒</span>
+          </button>
+          <button type="button" class="push-nudge-close" onclick="dismissPushNudge()" aria-label="忽略提示"
+            title="暂不开启">×</button>
+        </div>
+
         <div class="simple-actions">
           <button type="button" class="mic-btn" id="simpleMicBtn" onclick="toggleRecord()" aria-label="录音">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -2017,8 +2129,10 @@
     <div class="url-bar">
       <span>API</span>
       <input type="text" id="baseUrl" spellcheck="false" />
+      <span class="tag accent" id="agentDriverBadge">AG-UI · 检测中</span>
       <span class="tag">16kHz · s16le</span>
     </div>
+    <div class="perm-banner" id="debugPermBanner" style="max-width:none; margin-bottom:14px;"></div>
 
     <div class="grid">
       <section class="panel" id="chatPanel">
@@ -2104,9 +2218,54 @@
       </section>
     </div>
 
+    <section class="panel driver-panel">
+      <div class="panel-head">
+        <span class="panel-title">3. Agent 内核驱动 · Simple / ACP + Herdr MCP</span>
+        <span class="tag" id="driverDetailTag">加载中...</span>
+      </div>
+
+      <div class="push-row">
+        <div class="tab-bar">
+          <button type="button" id="drvBtnSimple" class="tab-btn active" onclick="selectDriverForm('simple')">Simple (OpenAI 直连)</button>
+          <button type="button" id="drvBtnAcp" class="tab-btn" onclick="selectDriverForm('acp')">ACP (标准 Agent 协议)</button>
+        </div>
+        <div class="row">
+          <span class="tag" id="herdrMcpBadge">Herdr MCP: -</span>
+          <button type="button" id="agentApplyBtn" class="btn btn-primary btn-sm" onclick="applyAgentSwitch()">应用并切换</button>
+        </div>
+      </div>
+
+      <div class="driver-acp-box" id="acpConfigBox">
+        <div class="driver-grid">
+          <label class="driver-field">
+            <span>ACP 启动命令 (stdio)</span>
+            <input type="text" id="acpCmdInput" class="text-input" placeholder="如 agy acp / gemini --experimental-acp" />
+          </label>
+          <label class="driver-field">
+            <span>ACP 权限策略</span>
+            <select id="acpPermSelect">
+              <option value="readonly">readonly · 仅自动放行只读工具</option>
+              <option value="ask">ask · 写操作/命令弹窗审批</option>
+              <option value="auto_allow">auto_allow · 信任目录自动允许</option>
+              <option value="deny">deny · 拒绝受限工具权限</option>
+            </select>
+          </label>
+        </div>
+        <div class="push-row">
+          <div class="chips" id="acpPresetsBar"></div>
+          <label class="push-check-item">
+            <input type="checkbox" id="acpHerdrMcpCheck" checked />
+            <span>向 ACP 会话挂载 Herdr MCP 工具</span>
+          </label>
+        </div>
+      </div>
+
+      <p class="hint" id="driverHintText">可在运行期直接切换内核，无需重启服务。</p>
+    </section>
+
     <section class="panel push-panel">
       <div class="panel-head">
-        <span class="panel-title">3. 浏览器推送通知管理 · Web Push (VAPID)</span>
+        <span class="panel-title">4. 浏览器推送通知管理 · Web Push (VAPID)</span>
         <span class="tag" id="pushStatusTag">检测中...</span>
       </div>
 
@@ -3265,7 +3424,7 @@
       if (sseReconnectTimer) { clearTimeout(sseReconnectTimer); sseReconnectTimer = null; }
       if (herdrEs) { herdrEs.close(); herdrEs = null; }
 
-      const url = `${getApiBase()}/events`;
+      const url = `${getApiBase()}/agui/events`;
       const es = new EventSource(url);
       herdrEs = es;
 
@@ -3278,60 +3437,208 @@
         }
       };
 
+      const aguiMessages = new Map();
+      const pendingPerms = new Map();
+      let aguiToolSeq = 0;
+
+      function nowHms() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+      }
+
+      function renderPermBanners() {
+        const items = Array.from(pendingPerms.values());
+        const html = items.map(p => `
+          <div class="perm-item">
+            <span class="perm-title">⚠ ACP 请求授权：<strong>${escapeHtml(p.title || p.kind || "操作")}</strong></span>
+            <span class="perm-actions">
+              <button type="button" class="btn btn-primary btn-xs" onclick="resolveAguiPerm('${escapeHtml(p.permissionId)}', true)">允许</button>
+              <button type="button" class="btn btn-ghost btn-xs" onclick="resolveAguiPerm('${escapeHtml(p.permissionId)}', false)">拒绝</button>
+            </span>
+          </div>
+        `).join("");
+        for (const elId of ["simplePermBanner", "debugPermBanner"]) {
+          const el = document.getElementById(elId);
+          if (!el) continue;
+          el.innerHTML = html;
+          el.classList.toggle("show", items.length > 0);
+        }
+      }
+
+      window.resolveAguiPerm = async function (permissionId, allow) {
+        pendingPerms.delete(permissionId);
+        renderPermBanners();
+        try {
+          await fetch(`${getApiBase()}/agui/permission`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ permissionId, allow }),
+          });
+          log(`[ACP 授权] ${permissionId} -> ${allow ? "允许" : "拒绝"}`);
+        } catch (e) {
+          log(`[ACP 授权] 提交失败: ${e.message}`);
+        }
+      };
+
       es.onmessage = (e) => {
         try {
           const ev = JSON.parse(e.data);
-          if (ev.type === "herdr_alert") {
-            log(`[Herdr 推送] ${ev.text} (${ev.pane_id})`);
-            upsertChatMessage({
-              id: ev.id,
-              role: "assistant",
-              text: ev.text,
-              emotion: ev.emotion,
-              source: "herdr_alert",
-              ts: ev.ts,
-              timestamp: ev.timestamp,
-            });
-            if (!isRecording) {
-              speakAlert(ev.text, ev.emotion);
-            } else {
-              log(`[Herdr 推送] 当前正在录音，跳过自动播报以免打断`);
-            }
-            if (!activePushEndpoint && localStorage.getItem("c137_push_enabled") === "1") {
-              showLocalFallbackNotification(ev);
-            }
-          } else if (ev.type === "chat_message") {
-            upsertChatMessage(ev);
-          } else if (ev.type === "chat_cleared") {
-            chatMessages.length = 0;
-            renderChatList(false);
-          } else if (ev.type === "llm_reply") {
-            hasReplyThisTurn = true;
-            log(`[LLM 回复] [${ev.emotion}] ${ev.text}`);
-            upsertChatMessage({
-              id: ev.id,
-              role: "assistant",
-              text: ev.text,
-              emotion: ev.emotion,
-              source: "chat",
-              ts: ev.ts,
-              timestamp: ev.timestamp,
-            });
-            if (!isRecording) {
-              document.getElementById("simpleText").textContent = ev.text;
-            }
-          } else if (ev.type === "tool_call") {
-            upsertToolCall(ev);
-            if (ev.phase === "start") {
-              log(`[Tool] Step ${ev.step} 调用 ${ev.name}(${JSON.stringify(ev.args || {})})`);
-              if (!isRecording) {
-                setAppState("tooling", `调用 ${ev.name}...`, `正在执行 ${ev.name}…`);
+          switch (ev.type) {
+            case "STATE_SNAPSHOT": {
+              const snap = ev.snapshot || {};
+              if (snap.driverInfo) applyDriverInfoUi(snap.driverInfo);
+              pendingPerms.clear();
+              for (const p of (snap.pendingPermissions || [])) {
+                if (p.permissionId) pendingPerms.set(p.permissionId, p);
               }
-            } else if (ev.phase === "end") {
-              log(`[Tool] Step ${ev.step} 完成 ${ev.name} (${ev.elapsed_ms}ms, ${ev.result_len}B)`);
+              renderPermBanners();
+              break;
+            }
+            case "RUN_STARTED": {
+              hasReplyThisTurn = false;
+              aguiToolSeq = 0;
+              break;
+            }
+            case "RUN_ERROR": {
+              log(`[AG-UI Error] ${ev.message || "unknown"}`);
+              break;
+            }
+            case "TEXT_MESSAGE_START": {
+              const entry = {
+                id: `agui_${ev.messageId}`,
+                role: ev.role === "user" ? "user" : "assistant",
+                text: "",
+                emotion: "normal",
+                source: "chat",
+                ts: nowHm(),
+                timestamp: ev.timestamp || Date.now(),
+              };
+              aguiMessages.set(ev.messageId, entry);
+              chatMessages.push(entry);
+              if (chatMessages.length > 60) chatMessages.splice(0, chatMessages.length - 60);
+              renderChatList(true);
+              break;
+            }
+            case "TEXT_MESSAGE_CONTENT": {
+              const entry = aguiMessages.get(ev.messageId);
+              if (entry && ev.delta) {
+                entry.text += ev.delta;
+                renderChatList(true);
+                if (!isRecording) {
+                  document.getElementById("simpleText").textContent = entry.text;
+                }
+              }
+              break;
+            }
+            case "TEXT_MESSAGE_END": {
+              hasReplyThisTurn = true;
+              break;
+            }
+            case "TOOL_CALL_START": {
+              aguiToolSeq += 1;
+              upsertToolCall({
+                call_id: ev.toolCallId,
+                phase: "start",
+                step: aguiToolSeq,
+                name: ev.toolCallName,
+                args: {},
+                ts: nowHms(),
+                _startedAt: performance.now(),
+              });
+              log(`[AG-UI Tool] #${aguiToolSeq} 调用 ${ev.toolCallName}`);
+              if (!isRecording) {
+                setAppState("tooling", `调用 ${ev.toolCallName}...`, `正在执行 ${ev.toolCallName}…`);
+              }
+              break;
+            }
+            case "TOOL_CALL_ARGS": {
+              let parsedArgs = {};
+              try { parsedArgs = JSON.parse(ev.delta || "{}"); } catch { parsedArgs = { raw: ev.delta }; }
+              upsertToolCall({ call_id: ev.toolCallId, args: parsedArgs });
+              break;
+            }
+            case "TOOL_CALL_END": {
+              const existing = toolCalls.find(t => t.call_id === ev.toolCallId);
+              const elapsedMs = existing?._startedAt ? Math.round(performance.now() - existing._startedAt) : 0;
+              upsertToolCall({ call_id: ev.toolCallId, phase: "end", elapsed_ms: elapsedMs });
               if (!isRecording && document.body.dataset.state === "tooling") {
                 setAppState("thinking", "整理结果中...", "已获取结果，正在组织回复…");
               }
+              break;
+            }
+            case "TOOL_CALL_RESULT": {
+              const content = String(ev.content || "");
+              upsertToolCall({
+                call_id: ev.toolCallId,
+                phase: "end",
+                result_len: content.length,
+                result_preview: content,
+              });
+              break;
+            }
+            case "CUSTOM": {
+              const cname = ev.name;
+              const val = ev.value || {};
+              if (cname === "c137:user_message") {
+                upsertChatMessage(val);
+              } else if (cname === "c137:emotion") {
+                const emo = val.emotion || "normal";
+                document.body.dataset.emotion = emo;
+                const mEmo = document.getElementById("mEmotion");
+                if (mEmo) {
+                  mEmo.textContent = emo;
+                  mEmo.className = "v " + (emo === "happy" ? "ok" : emo === "thinking" ? "warn" : "accent");
+                }
+                const entry = val.messageId ? aguiMessages.get(val.messageId) : null;
+                if (entry) entry.emotion = emo;
+              } else if (cname === "c137:message_meta") {
+                const entry = val.messageId ? aguiMessages.get(val.messageId) : null;
+                if (entry) {
+                  entry.id = val.id;
+                  entry.ts = val.ts || entry.ts;
+                  entry.timestamp = val.timestamp || entry.timestamp;
+                  if (val.text && !entry.text) entry.text = val.text;
+                  renderChatList(false);
+                } else {
+                  upsertChatMessage(val);
+                }
+                log(`[AG-UI 回复] [${val.emotion}] ${val.text}`);
+              } else if (cname === "c137:herdr_alert") {
+                log(`[Herdr 推送] ${val.text} (${val.pane_id})`);
+                upsertChatMessage({
+                  id: val.id,
+                  role: "assistant",
+                  text: val.text,
+                  emotion: val.emotion,
+                  source: "herdr_alert",
+                  ts: val.ts,
+                  timestamp: val.timestamp,
+                });
+                if (!isRecording) {
+                  speakAlert(val.text, val.emotion);
+                } else {
+                  log(`[Herdr 推送] 当前正在录音，跳过自动播报以免打断`);
+                }
+                if (!activePushEndpoint && localStorage.getItem("c137_push_enabled") === "1") {
+                  showLocalFallbackNotification(val);
+                }
+              } else if (cname === "c137:chat_cleared") {
+                aguiMessages.clear();
+                chatMessages.length = 0;
+                renderChatList(false);
+              } else if (cname === "c137:permission_request") {
+                if (val.permissionId) {
+                  pendingPerms.set(val.permissionId, val);
+                  renderPermBanners();
+                  log(`[ACP 授权请求] ${val.title || val.kind}`);
+                }
+              } else if (cname === "c137:permission_resolved") {
+                if (val.permissionId) {
+                  pendingPerms.delete(val.permissionId);
+                  renderPermBanners();
+                }
+              }
+              break;
             }
           }
         } catch { }
@@ -3350,8 +3657,133 @@
       log(`API 地址已切换为 ${getApiBase()}，重新连接 SSE...`);
       fetchToolHistory();
       fetchChatHistory();
+      fetchAgentInfo();
       connectHerdrEvents();
     });
+
+    // ================= 内核驱动在线管理（Simple / ACP + Herdr MCP） =================
+    let selectedDriverForm = "simple";
+
+    function selectDriverForm(driver) {
+      selectedDriverForm = driver === "acp" ? "acp" : "simple";
+      document.getElementById("drvBtnSimple")?.classList.toggle("active", selectedDriverForm === "simple");
+      document.getElementById("drvBtnAcp")?.classList.toggle("active", selectedDriverForm === "acp");
+      document.getElementById("acpConfigBox")?.classList.toggle("dimmed", selectedDriverForm !== "acp");
+    }
+
+    function setAcpPreset(cmd) {
+      const inp = document.getElementById("acpCmdInput");
+      if (inp) inp.value = cmd;
+      selectDriverForm("acp");
+    }
+
+    function syncDriverFormFromInfo(info) {
+      if (!info) return;
+      selectDriverForm(info.driver || "simple");
+      const cmdEl = document.getElementById("acpCmdInput");
+      if (cmdEl && info.acp_cmd) cmdEl.value = info.acp_cmd;
+      const permEl = document.getElementById("acpPermSelect");
+      if (permEl && info.acp_permission_mode) permEl.value = info.acp_permission_mode;
+      const mcpCheck = document.getElementById("acpHerdrMcpCheck");
+      if (mcpCheck) {
+        mcpCheck.checked = info.enable_herdr_mcp !== false && info.herdr_enabled !== false;
+        mcpCheck.disabled = info.herdr_enabled === false;
+      }
+      const presetsBar = document.getElementById("acpPresetsBar");
+      if (presetsBar && Array.isArray(info.presets)) {
+        presetsBar.innerHTML = info.presets.map(p => {
+          const mark = p.installed ? "✓ " : "";
+          const cls = p.installed ? "chip installed" : "chip";
+          const tip = p.installed ? "本机已检测到可执行文件" : "本机 PATH 未检测到该命令";
+          return `<span class="${cls}" title="${tip}" onclick="setAcpPreset('${escapeHtml(p.cmd)}')">${mark}${escapeHtml(p.cmd)}</span>`;
+        }).join("");
+      }
+    }
+
+    function applyDriverInfoUi(info) {
+      if (!info) return;
+      const badge = document.getElementById("agentDriverBadge");
+      const detailTag = document.getElementById("driverDetailTag");
+      const mcpBadge = document.getElementById("herdrMcpBadge");
+      const driver = info.driver || "simple";
+      const detail = driver === "acp"
+        ? (info.agent_info?.name || info.acp_cmd || info.cmd || "acp")
+        : (info.model || "openai");
+      if (badge) {
+        badge.textContent = `AG-UI · ${driver}`;
+        badge.title = `${driver}: ${detail}`;
+      }
+      if (detailTag) {
+        detailTag.textContent = `${driver} · ${detail}`;
+        detailTag.className = "tag " + (driver === "acp" ? "accent" : "ok");
+      }
+      if (mcpBadge) {
+        const extList = Array.isArray(info.external_mcp) ? info.external_mcp : [];
+        const extOk = extList.filter(x => x.connected);
+        const extSuffix = extList.length > 0 ? ` + MCP(${extOk.length}/${extList.length})` : "";
+        if (!info.herdr_enabled && extList.length === 0) {
+          mcpBadge.textContent = "Herdr: 未启用";
+          mcpBadge.className = "tag";
+        } else if (driver === "acp") {
+          const m = info.herdr_enabled ? (info.mcp_herdr || "pending") : "off";
+          mcpBadge.textContent = `Herdr MCP: ${m}${extSuffix}`;
+          mcpBadge.className = "tag " + ((m === "http" || m === "stdio" || extOk.length > 0) ? "ok" : "");
+        } else {
+          const hPart = info.herdr_enabled ? `Herdr(${info.herdr_tools_count ?? 6})` : "Herdr(off)";
+          const extToolSum = extOk.reduce((s, x) => s + (Number(x.tools) || 0), 0);
+          mcpBadge.textContent = extList.length > 0 ? `${hPart} + MCP(${extToolSum})` : `Herdr Tools: ${info.herdr_tools_count ?? 6}`;
+          mcpBadge.className = "tag " + ((info.herdr_enabled || extToolSum > 0) ? "ok" : "");
+        }
+        if (extList.length > 0) {
+          mcpBadge.title = extList.map(x => `${x.name}[${x.transport}]: ${x.connected ? `${x.tools ?? "ready"} tools` : x.error}`).join("\n");
+        }
+      }
+      syncDriverFormFromInfo(info);
+    }
+
+    async function fetchAgentInfo() {
+      try {
+        const resp = await fetch(`${getApiBase()}/agent/info`);
+        if (!resp.ok) return;
+        applyDriverInfoUi(await resp.json());
+      } catch { }
+    }
+
+    async function applyAgentSwitch() {
+      const btn = document.getElementById("agentApplyBtn");
+      const hint = document.getElementById("driverHintText");
+      if (btn) btn.disabled = true;
+      try {
+        const payload = {
+          driver: selectedDriverForm,
+          acp_cmd: document.getElementById("acpCmdInput")?.value.trim() || "",
+          permission_mode: document.getElementById("acpPermSelect")?.value || "readonly",
+          enable_herdr_mcp: Boolean(document.getElementById("acpHerdrMcpCheck")?.checked),
+        };
+        const resp = await fetch(`${getApiBase()}/agent/switch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+        await fetchAgentInfo();
+        const msg = data.driver === "acp"
+          ? `已切换为 ACP (${data.acp_cmd}，权限: ${data.acp_permission_mode}，将在首轮对话拉起并挂载 Herdr MCP)`
+          : `已切换为 Simple (${data.model || "OpenAI"})`;
+        if (hint) hint.textContent = msg;
+        log(`[Agent 切换] ${msg}`);
+      } catch (e) {
+        if (hint) hint.textContent = `切换失败：${e.message}`;
+        log(`[Agent 切换] 失败: ${e.message}`);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    fetchAgentInfo();
 
     fetchToolHistory();
     fetchChatHistory();
@@ -3371,9 +3803,11 @@
     const PUSH_KEY_ENABLED = "c137_push_enabled";
     const PUSH_KEY_TYPES = "c137_push_types";
     const PUSH_KEY_SKIP_FOCUSED = "c137_push_skip_focused";
+    const PUSH_KEY_NUDGE_DISMISSED = "c137_push_nudge_dismissed";
     let swRegistrationPromise = null;
     let activePushEndpoint = "";
     let cachedVapidPublicKey = "";
+    let pushBackendAvailable = false;
     let pushBusy = false;
 
     function getServiceWorkerReg() {
@@ -3426,24 +3860,41 @@
       if (testBtn) testBtn.disabled = !isSubscribed;
       if (syncBtn) syncBtn.disabled = !isSubscribed;
       if (hint && hintText !== undefined) hint.textContent = hintText;
-      const bellBtn = document.getElementById("mobilePushBtn");
-      if (bellBtn) {
-        bellBtn.classList.toggle("is-on", Boolean(isSubscribed));
-        bellBtn.classList.toggle("is-warn", !isSubscribed && badgeKind === "warn");
-        bellBtn.title = isSubscribed ? "后台推送已开启（点击关闭）" : (hintText || "开启后台推送通知");
-      }
+      updatePushNudgeVisibility();
     }
 
-    async function quickTogglePush() {
-      const wantEnable = !activePushEndpoint;
-      await handlePushToggle(wantEnable);
-      const hint = document.getElementById("pushHintText")?.textContent || "";
-      const simpleTextEl = document.getElementById("simpleText");
-      if (simpleTextEl && document.body.dataset.state === "idle") {
-        simpleTextEl.textContent = activePushEndpoint
-          ? "已开启后台推送通知"
-          : (hint || "已关闭后台推送通知");
+    function updatePushNudgeVisibility() {
+      const pill = document.getElementById("pushNudgePill");
+      if (!pill) return;
+      const dismissed = localStorage.getItem(PUSH_KEY_NUDGE_DISMISSED) === "1";
+      const supported = window.isSecureContext
+        && !isIosBrowserTab()
+        && ("Notification" in window)
+        && ("serviceWorker" in navigator)
+        && ("PushManager" in window);
+      const canPrompt = pushBackendAvailable
+        && supported
+        && Notification.permission !== "denied"
+        && !activePushEndpoint
+        && !dismissed;
+      pill.classList.toggle("show", Boolean(canPrompt));
+    }
+
+    async function acceptPushNudge() {
+      await handlePushToggle(true);
+      if (activePushEndpoint) {
+        localStorage.setItem(PUSH_KEY_NUDGE_DISMISSED, "1");
+        const simpleTextEl = document.getElementById("simpleText");
+        if (simpleTextEl && document.body.dataset.state === "idle") {
+          simpleTextEl.textContent = "已开启后台推送通知";
+        }
       }
+      updatePushNudgeVisibility();
+    }
+
+    function dismissPushNudge() {
+      localStorage.setItem(PUSH_KEY_NUDGE_DISMISSED, "1");
+      updatePushNudgeVisibility();
     }
 
     function isIosBrowserTab() {
@@ -3506,6 +3957,7 @@
       await postSubscriptionToServer(sub);
       activePushEndpoint = sub.endpoint;
       localStorage.setItem(PUSH_KEY_ENABLED, "1");
+      localStorage.setItem(PUSH_KEY_NUDGE_DISMISSED, "1");
       setPushUiState("已订阅推送", "ok", "已开启 Web Push：Herdr 卡住或完成时，后台与锁屏均可收到通知。", true, false);
       log(`[WebPush] 订阅已同步 (${activePushEndpoint.slice(0, 48)}...)`);
     }
@@ -3671,9 +4123,11 @@
       try {
         const cfg = await fetchPushServerConfig();
         if (!cfg.available || !cfg.publicKey) {
+          pushBackendAvailable = false;
           setPushUiState("后端未就绪", "warn", "服务端未安装 pywebpush 或缺少 VAPID 公钥。", false, true);
           return;
         }
+        pushBackendAvailable = true;
         cachedVapidPublicKey = cfg.publicKey;
       } catch (e) {
         setPushUiState("连接失败", "warn", `无法获取推送配置：${e.message}`, false, false);

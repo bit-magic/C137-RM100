@@ -8,5 +8,6 @@ __pycache__/
 # Local backend configuration and secrets
 /.env
 /.env.*
+/mcp_servers.json
 !/.env.example
 !/.env.*.example

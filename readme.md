@@ -3,7 +3,7 @@
 > A hundred years of adventures — an open-source robot powered by ESP32-S3 & local AI.
 > 100 年大冒险 —— 基于 ESP32-S3 与本地 AI 的开源机器人。
 
-![C137-RM100](./icon.svg)
+![C137-RM100](./web/icon.svg)
 
 ## Quick Start / 快速开始
 
@@ -43,12 +43,12 @@ cp .env.min.example .env
 
 ### 4. Start the Server / 启动服务
 
-Activate the virtual environment (or call `./venv/bin/python` directly) and launch `tts_server.py`:  
-激活虚拟环境（或直接使用 `./venv/bin/python`）并启动服务端：
+Activate the virtual environment (or call `./venv/bin/python` directly) and launch `server.py` (compatible alias `tts_server.py` also works):  
+激活虚拟环境（或直接使用 `./venv/bin/python`）并启动服务端（兼容旧命令 `python tts_server.py`）：
 
 ```bash
 source venv/bin/activate
-python tts_server.py
+python server.py
 ```
 
 By default, the server listens on `http://0.0.0.0:8080` (`HOST=0.0.0.0`, `PORT=8080`).  

@@ -1,24 +1,20 @@
+"""OpenAI 兼容接口的 SimpleAgent 内核实现（支持流式对话与本地 Tool Calling）。"""
+
 import json
 import queue
-import re
 import threading
 import time
 from typing import Any, Callable
 
 import requests
 
-STRONG_PUNCT = set("。！？!?;\n；")
-WEAK_PUNCT = set("，,：:")
+from . import BaseAgent, SpeechStreamParser
 
 
-class VoiceAgent:
-    """
-    通用流式语音 Agent 核心：
-    - 支持 OpenAI 兼容接口的流式输出与多轮 Tool Calling
-    - 支持动态上下文注入（context_provider）与多插件工具注册（register_tools）
-    - 支持工具调用事件钩子（on_tool_event），便于外部追踪与 UI 展示
-    - 内置情绪标签解析与低延迟流式切句，直接对接流式 TTS
-    """
+class SimpleAgent(BaseAgent):
+    """基于 OpenAI 兼容 Chat Completions 的流式语音 Agent 内核。"""
+
+    driver_name = "simple"
 
     def __init__(
         self,
@@ -33,24 +29,21 @@ class VoiceAgent:
         timeout: float = 120.0,
         on_tool_event: Callable[[dict[str, Any]], None] | None = None,
     ):
+        super().__init__(system_prompt=system_prompt, on_tool_event=on_tool_event)
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
-        self.system_prompt = system_prompt
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.max_history = max_history
         self.max_tool_steps = max_tool_steps
         self.timeout = timeout
-        self.on_tool_event = on_tool_event
 
         self.history: list[dict[str, Any]] = []
         self._history_lock = threading.Lock()
         self._tls = threading.local()
-
         self._tool_schemas: list[dict[str, Any]] = []
         self._tool_executors: dict[str, Callable[[str, dict[str, Any]], str]] = {}
-        self._context_providers: list[Callable[[], str]] = []
 
     def _get_session(self) -> requests.Session:
         sess = getattr(self._tls, "session", None)
@@ -64,7 +57,6 @@ class VoiceAgent:
         schemas: list[dict[str, Any]],
         executor: Callable[[str, dict[str, Any]], str],
     ):
-        """注册一组 OpenAI Tool Schema 及其统一执行函数"""
         for schema in schemas:
             fn_name = (schema.get("function") or {}).get("name")
             if not fn_name:
@@ -72,32 +64,17 @@ class VoiceAgent:
             self._tool_schemas.append(schema)
             self._tool_executors[fn_name] = executor
 
-    def add_context_provider(self, provider: Callable[[], str]):
-        """注册实时上下文注入函数（每次对话前动态拼接到 system prompt）"""
-        self._context_providers.append(provider)
-
     def clear_history(self):
         with self._history_lock:
             self.history.clear()
 
-    def _emit_tool_event(self, event: dict[str, Any]):
-        if self.on_tool_event is None:
-            return
-        try:
-            self.on_tool_event(event)
-        except Exception as e:
-            print(f"[Agent] on_tool_event 回调异常: {e}")
-
-    def _build_system_prompt(self) -> str:
-        parts = [self.system_prompt]
-        for provider in self._context_providers:
-            try:
-                ctx = (provider() or "").strip()
-                if ctx:
-                    parts.append(ctx)
-            except Exception as e:
-                print(f"[Agent] context_provider 异常: {e}")
-        return "\n\n".join(parts)
+    def get_info(self) -> dict[str, Any]:
+        return {
+            "driver": self.driver_name,
+            "model": self.model,
+            "base_url": self.base_url,
+            "tools": len(self._tool_schemas),
+        }
 
     def _stream_once(
         self,
@@ -107,6 +84,7 @@ class VoiceAgent:
         emotion_ready: threading.Event,
         sentence_q: queue.Queue,
         cancel_event: threading.Event | None = None,
+        on_text_delta: Callable[[str], None] | None = None,
     ) -> tuple[str, list[dict[str, Any]], bool]:
         url = f"{self.base_url}/chat/completions"
         headers = {
@@ -124,11 +102,12 @@ class VoiceAgent:
             payload["tools"] = self._tool_schemas
             payload["tool_choice"] = "auto"
 
-        full_clean_reply: list[str] = []
-        prefix_buf = ""
-        emotion_parsed = False
-        seg_buf = ""
-        sent_any = False
+        parser = SpeechStreamParser(
+            emotion_box=emotion_box,
+            emotion_ready=emotion_ready,
+            sentence_q=sentence_q,
+            on_text_delta=on_text_delta,
+        )
         tool_calls_map: dict[int, dict[str, Any]] = {}
 
         with self._get_session().post(
@@ -154,7 +133,6 @@ class VoiceAgent:
                     continue
                 delta_obj = choices[0].get("delta") or {}
 
-                # 1) 捕获流式 tool_calls
                 for tc in delta_obj.get("tool_calls") or []:
                     idx = tc.get("index", 0)
                     if idx not in tool_calls_map:
@@ -171,78 +149,13 @@ class VoiceAgent:
                     if fn.get("arguments"):
                         tool_calls_map[idx]["function"]["arguments"] += fn["arguments"]
 
-                # 2) 捕获普通文本流并解析首部情绪标签
                 delta = delta_obj.get("content") or ""
-                if not delta:
-                    continue
+                if delta:
+                    parser.feed(delta)
 
-                if not emotion_parsed:
-                    prefix_buf += delta
-                    stripped = prefix_buf.lstrip()
-                    if not stripped:
-                        continue
-                    if stripped.startswith("["):
-                        if "]" in stripped:
-                            m = re.match(
-                                r"^\[(normal|happy|thinking)\]\s*(.*)$",
-                                stripped,
-                                re.IGNORECASE | re.DOTALL,
-                            )
-                            if m:
-                                emotion_box["emotion"] = m.group(1).lower()
-                                rest = m.group(2)
-                            else:
-                                rest = stripped
-                            emotion_parsed = True
-                            emotion_ready.set()
-                            delta = rest
-                        elif len(stripped) > 16:
-                            emotion_parsed = True
-                            emotion_ready.set()
-                            delta = stripped
-                        else:
-                            continue
-                    else:
-                        emotion_parsed = True
-                        emotion_ready.set()
-                        delta = stripped
-
-                if not delta:
-                    continue
-
-                full_clean_reply.append(delta)
-                for ch in delta:
-                    seg_buf += ch
-                    weak_min_len = 4 if not sent_any else 6
-                    if ch in STRONG_PUNCT or (ch in WEAK_PUNCT and len(seg_buf) >= weak_min_len):
-                        clean_seg = seg_buf.strip()
-                        if clean_seg:
-                            sentence_q.put(clean_seg)
-                            sent_any = True
-                        seg_buf = ""
-
-        if tool_calls_map:
-            if not emotion_parsed and prefix_buf.strip():
-                sentence_q.put(prefix_buf.strip())
-                sent_any = True
-                full_clean_reply.append(prefix_buf.strip())
-            elif seg_buf.strip():
-                sentence_q.put(seg_buf.strip())
-                sent_any = True
-                full_clean_reply.append(seg_buf.strip())
-            return "".join(full_clean_reply).strip(), [tool_calls_map[i] for i in sorted(tool_calls_map.keys())], sent_any
-
-        if not emotion_parsed:
-            emotion_ready.set()
-            if prefix_buf.strip():
-                sentence_q.put(prefix_buf.strip())
-                sent_any = True
-                full_clean_reply.append(prefix_buf.strip())
-        elif seg_buf.strip():
-            sentence_q.put(seg_buf.strip())
-            sent_any = True
-
-        return "".join(full_clean_reply).strip(), [], sent_any
+        full_text = parser.flush()
+        sorted_calls = [tool_calls_map[i] for i in sorted(tool_calls_map.keys())] if tool_calls_map else []
+        return full_text, sorted_calls, parser.sent_any
 
     def _run_loop(
         self,
@@ -251,12 +164,13 @@ class VoiceAgent:
         emotion_ready: threading.Event,
         sentence_q: queue.Queue,
         cancel_event: threading.Event | None = None,
+        on_text_delta: Callable[[str], None] | None = None,
     ):
         with self._history_lock:
             history_snapshot = list(self.history)
 
         messages: list[dict[str, Any]] = (
-            [{"role": "system", "content": self._build_system_prompt()}]
+            [{"role": "system", "content": self.build_context_text()}]
             + history_snapshot
             + [{"role": "user", "content": user_text}]
         )
@@ -276,7 +190,13 @@ class VoiceAgent:
                     })
 
                 text, tool_calls, sent_now = self._stream_once(
-                    messages, allow_tools, emotion_box, emotion_ready, sentence_q, cancel_event
+                    messages,
+                    allow_tools,
+                    emotion_box,
+                    emotion_ready,
+                    sentence_q,
+                    cancel_event,
+                    on_text_delta=on_text_delta,
                 )
                 sent_any_sentence = sent_any_sentence or sent_now
 
@@ -300,7 +220,7 @@ class VoiceAgent:
 
                     t_tool = time.time()
                     ts_str = time.strftime("%H:%M:%S")
-                    self._emit_tool_event({
+                    self.emit_tool_event({
                         "phase": "start",
                         "call_id": call_id,
                         "step": step + 1,
@@ -313,13 +233,13 @@ class VoiceAgent:
                     if executor is None:
                         result = f"未注册的工具: {fn_name}"
                     else:
-                        print(f"[Agent Tool] 调用 {fn_name}({args})")
+                        print(f"[SimpleAgent Tool] 调用 {fn_name}({args})")
                         result = executor(fn_name, args)
-                        print(f"[Agent Tool] 返回 ({len(result)} chars)")
+                        print(f"[SimpleAgent Tool] 返回 ({len(result)} chars)")
 
                     elapsed_ms = int((time.time() - t_tool) * 1000)
                     preview = result[:400] + ("..." if len(result) > 400 else "")
-                    self._emit_tool_event({
+                    self.emit_tool_event({
                         "phase": "end",
                         "call_id": call_id,
                         "step": step + 1,
@@ -344,29 +264,32 @@ class VoiceAgent:
                     self.history.append({"role": "assistant", "content": final_text})
                     if len(self.history) > self.max_history:
                         self.history = self.history[-self.max_history :]
-                print(f"[Agent] 完成 [{emotion_box['emotion']}]: {final_text}")
+                print(f"[SimpleAgent] 完成 [{emotion_box['emotion']}]: {final_text}")
 
         except Exception as e:
-            print(f"[Agent] Stream Error: {e}")
+            print(f"[SimpleAgent] Stream Error: {e}")
             emotion_ready.set()
         finally:
             emotion_ready.set()
             if not sent_any_sentence and not (cancel_event and cancel_event.is_set()):
-                sentence_q.put("抱歉，刚才处理中断了，请再试一次。")
+                msg = "抱歉，刚才处理中断了，请再试一次。"
+                if on_text_delta:
+                    on_text_delta(msg)
+                sentence_q.put(msg)
             sentence_q.put(None)
 
     def start_chat(
         self,
         user_text: str,
         cancel_event: threading.Event | None = None,
+        on_text_delta: Callable[[str], None] | None = None,
     ) -> tuple[dict[str, str], threading.Event, queue.Queue]:
-        """异步启动一轮流式对话，返回 (emotion_box, emotion_ready, sentence_q)"""
         emotion_box = {"emotion": "normal"}
         emotion_ready = threading.Event()
         sentence_q: queue.Queue = queue.Queue()
         threading.Thread(
             target=self._run_loop,
-            args=(user_text, emotion_box, emotion_ready, sentence_q, cancel_event),
+            args=(user_text, emotion_box, emotion_ready, sentence_q, cancel_event, on_text_delta),
             daemon=True,
         ).start()
         return emotion_box, emotion_ready, sentence_q
